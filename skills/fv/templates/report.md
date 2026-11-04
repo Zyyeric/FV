@@ -12,12 +12,12 @@
 
 ## Passed
 
-| Property | Bounds | Mode | States | Verdict |
-|---|---|---|---|---|
+| Property | Config | Bounds | Mode (check = exhaustive, simulate = not) | States | Verdict |
+|---|---|---|---|---|---|
 
 ## Trust
 
-- Sanity: <actions, witnesses, mutations>. L2 traces: <accepted / rejected>.
+- Sanity (stage 3): <every action taken; witnesses reached; mutants that failed>. L2 traces: <n accepted; corrupted traces rejected>.
 - Diff against accepted/: <changes with reasons, or none>.
 - Not modeled: <list>. Assumptions: <list>.
 - Rerun: `verify-<area>`.
