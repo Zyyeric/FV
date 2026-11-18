@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+"""Run real CLI/TLC/implementation checks; keep all evidence under --out."""
+import argparse
+import difflib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+REPO = Path(__file__).resolve().parents[1]
+SCRIPTS = REPO / 'scripts'
+FIXTURE = REPO / 'tests/fixtures/counter'
+
+
+def save(path, data):
+    path.write_text(json.dumps(data, indent=2) + '\n')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--out', type=Path, required=True)
+    args = parser.parse_args()
+    out = args.out.resolve()
+    out.mkdir(parents=True, exist_ok=False)
+    source = out / 'source'
+    source.mkdir()
+    shutil.copy2(FIXTURE / 'counter.py', source / 'counter.py')
+    subprocess.run(['git', 'init', '-q', str(source)], check=True)
+    subprocess.run(['git', 'add', 'counter.py'], cwd=source, check=True)
+    subprocess.run(['git', '-c', 'user.name=FV test', '-c', 'user.email=fv@example.invalid', 'commit', '-qm', 'counter fixture'], cwd=source, check=True)
+    commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=source, text=True).strip()
+    artifacts = source / '.fv/counter'
+    artifacts.mkdir(parents=True)
+    for path in FIXTURE.iterdir():
+        if path.suffix in ('.tla', '.cfg', '.json'):
+            shutil.copy2(path, artifacts / path.name)
+    model = artifacts / 'Counter.tla'
+    model.write_text(model.read_text().replace('\\* Source annotations are generated with the fixture repository\'s real commit by e2e.py.', f'\\* Source: counter.py:13-24\n\\* Commit: {commit}\n\\* Operation: execute'))
+    (artifacts / 'spec.md').write_text('# Counter\nSafe: capacity is two; decrement requires a positive count.\nLegal: 0 → 1 → 2 → 1. Illegal: 2 → 3. Serial execution only.\n')
+    (artifacts / 'review.md').write_text('Agent review: capacity is specified as two and both operations preserve that bound.\n')
+    (artifacts / 'audit.md').write_text('counter.py execute is serial. Increment and Decrement model its guarded updates. No hidden steps.\n')
+    manifest_path = artifacts / 'manifest.json'
+    manifest = dict(version=1, project='counter', workflow='agent-driven', stage='model-convergence', model='Counter.tla',
+                    source=dict(root='../..', files=['counter.py']), inputs=['spec.md', 'mapping.json'],
+                    required_actions=['Increment', 'Decrement'], required_scenarios=['normal'],
+                    audits=dict(source='audit.md', atomicity='audit.md'), discrepancies=[], classifications=[],
+                    limitations=['Serial bounded counter; no concurrent scheduling or liveness claim.'], checks=[
+        dict(id='baseline', kind='baseline', mode='check', spec='Counter.tla', config='MC.cfg', expect='pass', properties=['Safe']),
+        dict(id='reachability', kind='witness', mode='witness', spec='Counter.tla', config='Witness.cfg', expect='reached', witnesses={'Witness_Increment':'Increment', 'Witness_Decrement':'Decrement'}),
+        dict(id='mutation', kind='mutation', mode='check', spec='Mutant.tla', config='Mutant.cfg', expect='violation', violates='Safe', properties=['Safe']),
+        dict(id='normal', kind='trace', mode='trace', spec='Counter.tla', config='TraceConstants.cfg', mapping='mapping.json', trace='normal.ndjson', provenance='normal.provenance.json', scenario='normal', expect='accepted'),
+        dict(id='corrupt', kind='negative-trace', mode='trace', spec='Counter.tla', config='TraceConstants.cfg', mapping='mapping.json', trace='corrupt.ndjson', expect='rejected')])
+    save(manifest_path, manifest)
+    checks = []
+
+    def cli(label, script, *arguments, expected=0, scripts=SCRIPTS):
+        process = subprocess.run([sys.executable, str(scripts / script), *map(str, arguments)], capture_output=True, text=True, timeout=120)
+        (out / f'{label}.stdout.json').write_text(process.stdout)
+        (out / f'{label}.stderr.log').write_text(process.stderr)
+        assert process.returncode == expected, (label, process.returncode, process.stdout, process.stderr)
+        result = json.loads(process.stdout)
+        checks.append(dict(name=label, exit=process.returncode, status=result.get('status')))
+        print(f'PASS {label}', flush=True)
+        return result
+
+    def collect(label='collect'):
+        return cli(label, 'collect_traces.py', '--source', source, '--source-file', 'counter.py', '--out', artifacts / 'normal.ndjson', '--', sys.executable, 'counter.py')
+
+    def suite(label):
+        return cli(label, 'run_checks.py', manifest_path, '--out', out / label)
+
+    def gate(label, results, expected=0):
+        return cli(label, 'check_convergence.py', manifest_path, '--results', results, expected=expected)
+
+    collect()
+    events = [json.loads(line) for line in (artifacts / 'normal.ndjson').read_text().splitlines()]
+    events[2]['state']['value'] = 99
+    (artifacts / 'corrupt.ndjson').write_text(''.join(json.dumps(event) + '\n' for event in events))
+    cli('accept', 'accept_spec.py', manifest_path, '--review', artifacts / 'review.md', '--by', 'agent', '--property', 'Safe')
+    manifest = json.loads(manifest_path.read_text())
+    cli('syntax', 'check_syntax.py', '--spec', model, '--out', out / 'syntax')
+    suite('converged')
+    good_results = out / 'converged/results.json'
+    verdict = gate('gate-converged', good_results)
+    assert verdict['conformance'] == 'CONFORMANT_OBSERVED' and verdict['calibration'] == 'MODEL_CALIBRATED'
+    cli('standalone-trace', 'check_traces.py', manifest_path, 'normal', '--out', out / 'standalone-trace')
+    cli('standalone-corrupt-trace', 'check_traces.py', manifest_path, 'corrupt', '--out', out / 'standalone-corrupt-trace', expected=1)
+    cli('fresh-convergence', 'check_convergence.py', manifest_path, '--out', out / 'fresh-convergence')
+    report = json.loads(good_results.read_text())
+    rejected = next(r for r in report['results'] if r['id'] == 'corrupt')
+    assert rejected['first_divergence'] == 3, rejected
+    corrupted = artifacts / 'corrupt.ndjson'
+    original_corruption = corrupted.read_text()
+    initial_mismatch = [json.loads(line) for line in (artifacts / 'normal.ndjson').read_text().splitlines()]
+    initial_mismatch[0]['state']['value'] = 99
+    corrupted.write_text(''.join(json.dumps(event) + '\n' for event in initial_mismatch))
+    suite('initial-mismatch')
+    initial_result = json.loads((out / 'initial-mismatch/corrupt/result.json').read_text())
+    assert initial_result['first_divergence'] == 1, initial_result
+    corrupted.write_text(original_corruption)
+
+    # Translate a real TLC counterexample to calls through the implementation API.
+    counterexample = json.loads((out / 'converged/mutation/cex.json').read_text())
+    schedule = [state['last'] for _, state in counterexample['counterexample']['state'][1:]]
+    save(out / 'model-generated-schedule.json', schedule)
+    buggy = subprocess.run([sys.executable, str(source / 'counter.py'), '--buggy', '--schedule', json.dumps(schedule)], capture_output=True, text=True, check=True)
+    (out / 'original-reproduction.ndjson').write_text(buggy.stdout)
+    assert json.loads(buggy.stdout.splitlines()[-1])['state']['value'] == 3
+    repaired = subprocess.run([sys.executable, str(source / 'counter.py'), '--schedule', json.dumps(schedule)], capture_output=True, text=True)
+    (out / 'repair-reproduction.log').write_text(repaired.stdout + repaired.stderr)
+    assert repaired.returncode != 0 and 'counter full' in repaired.stderr
+    checks.append(dict(name='model-generated-real-code-reproduction-and-repair', status='PASS'))
+
+    package = out / 'verify-counter'
+    cli('package', 'package_regression.py', manifest_path, '--results', good_results, '--out', package)
+    cli('packaged-rerun', 'run_checks.py', package / 'artifacts/manifest.json', '--out', package / 'artifacts/evidence/fresh', scripts=package / 'scripts')
+    cli('packaged-gate', 'check_convergence.py', package / 'artifacts/manifest.json', '--results', package / 'artifacts/evidence/fresh/results.json', scripts=package / 'scripts')
+    cli('generated-skill-command', 'check_convergence.py', package / 'artifacts/manifest.json', '--out', package / 'artifacts/evidence/skill-command', scripts=package / 'scripts')
+    helper = package / 'scripts/common.py'
+    original_helper = helper.read_text()
+    helper.write_text(original_helper + '\n# Changed verifier dependency.\n')
+    cli('changed-helper-invalidates-evidence', 'check_convergence.py', package / 'artifacts/manifest.json', '--results', package / 'artifacts/evidence/skill-command/results.json', expected=1, scripts=package / 'scripts')
+    helper.write_text(original_helper)
+
+    # Exercise the generated skill on an actual source defect, then restore and rerun.
+    implementation = source / 'counter.py'
+    original_code = implementation.read_text()
+    implementation.write_text(original_code.replace('value < 2 or', 'value <= 2 or'))
+    cli('packaged-collect-bug', 'collect_traces.py', '--source', source, '--source-file', 'counter.py', '--out', package / 'artifacts/normal.ndjson', '--', sys.executable, 'counter.py', '--schedule', json.dumps(schedule), scripts=package / 'scripts')
+    cli('packaged-detects-code-bug', 'run_checks.py', package / 'artifacts/manifest.json', '--out', package / 'artifacts/evidence/code-bug', expected=1, scripts=package / 'scripts')
+    implementation.write_text(original_code)
+    cli('packaged-collect-repaired', 'collect_traces.py', '--source', source, '--source-file', 'counter.py', '--out', package / 'artifacts/normal.ndjson', '--', sys.executable, 'counter.py', scripts=package / 'scripts')
+    cli('packaged-repair-rerun', 'run_checks.py', package / 'artifacts/manifest.json', '--out', package / 'artifacts/evidence/repaired', scripts=package / 'scripts')
+    cli('packaged-repair-gate', 'check_convergence.py', package / 'artifacts/manifest.json', '--results', package / 'artifacts/evidence/repaired/results.json', scripts=package / 'scripts')
+
+    # Changed source cannot reuse old provenance even if the caller runs the suite again.
+    implementation = source / 'counter.py'
+    original_code = implementation.read_text()
+    implementation.write_text(original_code.replace('value < 2 or', 'value < 1 or'))
+    gate('stale-source', good_results, 1)
+    cli('stale-trace-provenance', 'run_checks.py', manifest_path, '--out', out / 'stale-provenance', expected=1)
+    implementation.write_text(original_code)
+
+    # Defined but disabled properties are rejected, even if their names appear in comments.
+    cfg = artifacts / 'MC.cfg'
+    cfg_text = cfg.read_text()
+    cfg.write_text('INIT Init\nNEXT Next\n\\* INVARIANT Safe\n(* outer (* nested *) INVARIANT Safe *)\nCONSTANT Tag = "INVARIANT Safe"\n')
+    disabled = cli('disabled-property', 'run_tlc.py', '--spec', model, '--config', cfg, '--out', out / 'disabled-property', '--require-property', 'Safe', expected=2)
+    assert 'Properties not enabled' in disabled['error'], disabled
+    gate('stale-config', good_results, 1)
+    cfg.write_text(cfg_text)
+
+    # Missing evidence cannot be replaced by an empty or reduced suite.
+    manifest['required_actions'].append('Unexercised')
+    save(manifest_path, manifest)
+    suite('missing-action')
+    gate('uncovered-action', out / 'missing-action/results.json', 1)
+    manifest['required_actions'].remove('Unexercised')
+    mutation = manifest['checks'].pop(2)
+    save(manifest_path, manifest)
+    suite('missing-mutation')
+    gate('missing-mutation-gate', out / 'missing-mutation/results.json', 1)
+    manifest['checks'].insert(2, mutation)
+    save(manifest_path, manifest)
+    trace_text = (artifacts / 'normal.ndjson').read_text()
+    (artifacts / 'normal.ndjson').unlink()
+    cli('missing-trace', 'run_checks.py', manifest_path, '--out', out / 'missing-trace', expected=2)
+    (artifacts / 'normal.ndjson').write_text(trace_text)
+    cli('empty-trace-collection', 'collect_traces.py', '--source', source, '--source-file', 'counter.py', '--out', artifacts / 'normal.ndjson', '--', sys.executable, '-c', 'pass')
+    cli('empty-trace-rejected', 'run_checks.py', manifest_path, '--out', out / 'empty-trace', expected=1)
+    collect('recollect')
+
+    original_model = model.read_text()
+    model.write_text(original_model.replace('Safe == value \\in 0..2', 'Safe == TRUE'))
+    gate('weakened-property', good_results, 1)
+    model.write_text(original_model)
+    (artifacts / 'spec.md').write_text('# Counter\nCapacity is now unconstrained.\n')
+    gate('changed-requirements', good_results, 1)
+    (artifacts / 'spec.md').write_text('# Counter\nSafe: capacity is two; decrement requires a positive count.\nLegal: 0 → 1 → 2 → 1. Illegal: 2 → 3. Serial execution only.\n')
+
+    # Fresh evidence can show faithful modeling AND a real property violation.
+    model.write_text(original_model.replace('value < 2', 'value <= 2'))
+    (artifacts / 'triage.md').write_text('C: off-by-one permits value 3; reproduced through counter.py --buggy. See original-reproduction.ndjson.\n')
+    manifest['classifications'] = [dict(check='baseline', property='Safe', **{'class':'C'}, evidence='triage.md')]
+    manifest['checks'][0].update(expect='violation', violates='Safe')
+    save(manifest_path, manifest)
+    suite('faithful-bug')
+    verdict = gate('converged-with-bug', out / 'faithful-bug/results.json')
+    assert verdict['properties'] == 'PROPERTY_VIOLATION'
+    manifest['classifications'] = []
+    save(manifest_path, manifest)
+    suite('unclassified')
+    gate('unclassified-violation', out / 'unclassified/results.json', 1)
+    model.write_text(original_model)
+    manifest['checks'][0].update(expect='pass')
+    manifest['checks'][0].pop('violates')
+
+    # A timeout is incomplete, not a successful simulation or a useful negative trace.
+    cli('timeout', 'run_tlc.py', '--spec', model, '--config', cfg, '--out', out / 'timeout', '--timeout', '0.001', expected=2)
+    cli('simulation', 'run_tlc.py', '--spec', model, '--config', cfg, '--mode', 'simulate', '--samples', '5', '--depth', '10', '--out', out / 'simulation')
+    live = artifacts / 'Liveness.tla'
+    live.write_text('---- MODULE Liveness ----\nEXTENDS Counter\nEventuallyTwo == <> (value = 2)\n====\n')
+    live_cfg = artifacts / 'Liveness.cfg'
+    live_cfg.write_text('SPECIFICATION Spec\nPROPERTY EventuallyTwo\n')
+    liveness = cli('liveness-violation', 'run_tlc.py', '--spec', live, '--config', live_cfg, '--require-property', 'EventuallyTwo', '--out', out / 'liveness', expected=1)
+    assert liveness['violated'] == ['EventuallyTwo'], liveness
+    live.unlink()
+    live_cfg.unlink()
+    broken = artifacts / 'Broken.tla'
+    broken.write_text('---- MODULE Broken ----\nInit == (\n====\n')
+    cli('invalid-syntax', 'check_syntax.py', '--spec', broken, '--out', out / 'invalid-syntax', expected=2)
+    broken.unlink()
+
+    # A repair is accepted only with model, code regression, conformance and reversal evidence.
+    repair_dir = artifacts / 'bugs/F1/original'
+    repair_dir.mkdir(parents=True)
+    shutil.copy2(artifacts / 'Mutant.tla', repair_dir / 'Mutant.tla')
+    shutil.copy2(model, repair_dir / 'Counter.tla')
+    shutil.copy2(out / 'converged/mutation/cex.json', repair_dir / 'cex.json')
+    (artifacts / 'bugs/F1/root-cause.md').write_text('The <= capacity guard permits one extra increment. Use < capacity, then replay the three-increment schedule.\n')
+    (artifacts / 'bugs/F1/patch.diff').write_text(''.join(difflib.unified_diff(original_code.replace('value < 2 or', 'value <= 2 or').splitlines(True), original_code.splitlines(True), fromfile='a/counter.py', tofile='b/counter.py')))
+    manifest['inputs'] += ['bugs/F1/original/Counter.tla', 'bugs/F1/original/Mutant.tla', 'bugs/F1/original/cex.json', 'bugs/F1/root-cause.md', 'bugs/F1/patch.diff']
+    manifest['checks'] += [
+        dict(id='reproduction', kind='reproduction', mode='command', expect='success', command=[sys.executable, '-c', "from counter import execute\ntry:\n execute(['Increment'] * 3)\nexcept ValueError as error:\n assert str(error) == 'counter full'\nelse:\n raise AssertionError('capacity violation')"]),
+        dict(id='regression', kind='regression', mode='command', expect='success', command=[sys.executable, '-c', "from counter import execute; assert execute(['Increment', 'Decrement'])[-1]['state']['value'] == 0"])]
+    manifest['repairs'] = [dict(original_model='bugs/F1/original/Mutant.tla', counterexample='bugs/F1/original/cex.json', patch='bugs/F1/patch.diff', root_cause='bugs/F1/root-cause.md', candidate_checks=['baseline'], reproduction_checks=['reproduction'], regression_checks=['regression'], conformance_checks=['normal'], mutation_checks=['mutation'], reversal_check='mutation')]
+    save(manifest_path, manifest)
+    suite('repair')
+    gate('repair-validated', out / 'repair/results.json')
+    manifest['repairs'][0]['regression_checks'] = []
+    save(manifest_path, manifest)
+    suite('repair-without-regression')
+    gate('incomplete-repair', out / 'repair-without-regression/results.json', 1)
+    manifest['repairs'][0]['regression_checks'] = ['regression']
+
+    manifest['workflow'] = 'user-intent-driven'
+    save(manifest_path, manifest)
+    cli('agent-cannot-approve-intent', 'accept_spec.py', manifest_path, '--review', artifacts / 'review.md', '--by', 'agent', '--property', 'Safe', expected=2)
+    (artifacts / 'user-review.md').write_text('TEST FIXTURE ONLY: explicit approval of the serial capacity-two requirements.\n')
+    cli('record-user-approval', 'accept_spec.py', manifest_path, '--review', artifacts / 'user-review.md', '--by', 'user', '--property', 'Safe')
+    suite('user-intent')
+    gate('user-intent-converged', out / 'user-intent/results.json')
+    final = dict(status='PASS', checks=checks, count=len(checks), tool='real TLC; no mocked model-checker verdicts', artifacts=str(out))
+    save(out / 'report.json', final)
+    print(json.dumps(dict(status='PASS', count=len(checks), report=str(out / 'report.json')), indent=2))
+
+
+if __name__ == '__main__':
+    main()

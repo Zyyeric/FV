@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Shared JSON, process and Java helpers; verification lives in the task scripts."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+
+def digest(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def read_json(path):
+    return json.loads(Path(path).read_text())
+
+
+def read_manifest(path):
+    manifest = read_json(path)
+    if manifest.get('version') != 1 or manifest.get('workflow') not in ('agent-driven', 'user-intent-driven'):
+        raise ValueError('Manifest requires version 1 and one of the two named workflows')
+    if not manifest['source']['files']:
+        raise ValueError('Source scope must contain relevant implementation files')
+    return manifest
+
+
+def write_json(path, value):
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    Path(path).write_text(json.dumps(value, indent=2, sort_keys=True) + '\n')
+
+
+def execute(command, cwd, timeout, log, env=None):
+    """Bound the entire process group, including children of test commands."""
+    with Path(log).open('w') as output:
+        proc = subprocess.Popen(command, cwd=cwd, env=env, stdout=output,
+                                stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            return proc.wait(timeout=timeout), False
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGTERM)
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                pass
+            # A parent may exit while a child ignores SIGTERM.
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            proc.wait()
+            return proc.returncode, True
+
+
+def java_command():
+    jar = Path(os.environ.get('TLA2TOOLS', Path.home() / 'fv-harnesses/tools/tla2tools.jar')).expanduser().resolve()
+    if not jar.is_file():
+        raise ValueError('Set TLA2TOOLS to an official tla2tools.jar')
+    jars = [str(jar)]
+    if os.environ.get('COMMUNITY_MODULES'):
+        jars.append(str(Path(os.environ['COMMUNITY_MODULES']).expanduser().resolve()))
+    return [os.environ.get('JAVA', 'java'), '-XX:+UseParallelGC', '-cp', os.pathsep.join(jars)], {p: digest(p) for p in jars}
+
+
+def run_cli(parser, operation):
+    args = parser.parse_args()
+    for key, value in vars(args).items():
+        if isinstance(value, Path):
+            setattr(args, key, value.resolve())
+    try:
+        if hasattr(args, 'timeout') and args.timeout <= 0:
+            raise ValueError('Timeout must be positive')
+        result = operation(args)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+        result = dict(status='INCOMPLETE', error=str(error), exit_code=2)
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return result.get('exit_code', 0)
