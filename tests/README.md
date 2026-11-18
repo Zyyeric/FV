@@ -21,6 +21,13 @@ process exit as a completed proof, overlooking a disabled property, treating a t
 error as a rejected trace, accepting an undetected mutant, or weakening approved
 requirements. Gates must also distinguish a real modeled bug from inaccurate modeling.
 
+Additional failure cases: edited success flags conceal an incomplete check; missing
+or duplicate results conceal coverage gaps; raw logs change after verification;
+rerunning into an existing directory overwrites evidence; a failing subprocess prints
+success; source changes during a running suite; or packaging accepts a repair despite
+a failed integration check or unresolved discrepancy. Tests must reject each case and
+verify that restoring valid evidence permits acceptance again.
+
 The suite exercises complete/corrupt real traces and first divergence, real witness
 and mutation checks, TLC-generated reproduction schedules on buggy/fixed code,
 packaged reruns, stale source/configuration/provenance, changed accepted definitions
