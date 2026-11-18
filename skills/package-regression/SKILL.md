@@ -31,6 +31,6 @@ On future revisions diff mapped code from the recorded commit, audit changed gua
 state updates and atomicity, update justified model correspondence, recollect traces,
 and rerun checks before accepting new evidence. Do not update source identity alone.
 
-Acceptance: generated commands run without MCP, packaged verification is current,
+Acceptance: generated commands execute successfully, packaged verification is current,
 known findings remain visible, the regression sensitivity check works, and the report
 states bounded/observed assurance and remaining limitations. Leave patches reviewable.

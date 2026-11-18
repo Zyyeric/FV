@@ -42,7 +42,7 @@ def enabled_properties(config):
 
 
 def run_tlc(spec, config, mode, out, timeout=60, required=(), trace=None, depth=100, samples=100):
-    """Migrated from mcp/server.py; violations precede TLC's success message."""
+    """Check for violations before TLC's success message."""
     out.mkdir(parents=True, exist_ok=True)
     if (out / 'tlc.log').exists():
         raise ValueError('Use a fresh output directory to preserve evidence')

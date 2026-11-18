@@ -4,13 +4,13 @@ Needs Python 3.10+, Bash, Java 11+ and an official TLA+ tools JAR supporting
 `-dumpTrace json` and `-noGenerateSpecTE` (the 1.8.0 prerelease/rolling build).
 Set `TLA2TOOLS` to its absolute path, optionally `JAVA` to the Java executable.
 `COMMUNITY_MODULES` is optional for project models using those modules; the generated
-trace adapter uses standard TLA+ modules and needs no CommunityModules dependency.
+trace adapter uses standard TLA+ modules.
 Use [official releases](https://github.com/tlaplus/tlaplus/releases); retain the JAR
-hash recorded in results for reproducibility. No package installation or MCP server.
+hash recorded in results for reproducibility.
 
 ## Script responsibilities
 
-Each command has its own implementation and `--help`; there is no central command dispatcher.
+Each command has its own implementation and `--help`.
 
 | Script | Responsibility | Primary skill |
 |---|---|---|
@@ -25,9 +25,9 @@ Each command has its own implementation and `--help`; there is no central comman
 
 `run-tlc.sh` is the shell entry point for run_tlc.py. `common.py` contains shared
 JSON/process/Java helpers; `evidence.py` handles artifact and source snapshots.
-They contain no task dispatcher. All Python and shell utility files are fingerprinted,
+All Python and shell utility files are fingerprinted,
 so changing any verification dependency invalidates prior evidence. Spec generation
-and elicitation remain host-agent work; scripts do not replace analysis or discussion.
+and elicitation are performed by the host agent.
 
 All paths below are examples to replace with project paths. Relative paths inside
 a manifest resolve against its directory; source.root resolves from there too.
@@ -134,9 +134,10 @@ check configs, trace mappings, traces/provenance, audits, classification evidenc
 all sibling `.tla` modules of checked models. External TLA modules must be copied
 alongside the model or explicitly versioned as declared inputs/tool dependencies.
 All project artifacts must reside within the manifest directory. Changes invalidate
-the whole suite conservatively; selective dependency reruns are not attempted.
+the whole suite.
 Each result records command, tool hashes, log and log hash; results.json holds the
-shared source/artifact snapshot plus verifier and tool JAR hashes. Stage is for host-agent routing, not a daemon.
+shared source/artifact snapshot plus verifier and tool JAR hashes. The stage field
+records the current workflow step.
 
 A baseline or hunt violation can converge only if expected exactly and classified C:
 

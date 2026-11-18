@@ -47,7 +47,7 @@ run_dir="artifacts/evidence/run-$(date +%Y%m%d-%H%M%S)"
 python3 scripts/check_convergence.py artifacts/manifest.json --out "$run_dir"
 ```
 
-Needs Python 3.10+, Java 11+, and TLA2TOOLS. No MCP server. Commands and timeouts
+Needs Python 3.10+, Java 11+, and TLA2TOOLS. Commands and timeouts
 for reproduction and regressions are in the manifest. Preserve original findings
 and raw logs. Regenerate real traces after source changes using the recorded
 collector commands; update source annotations and audit atomicity. Never edit traces

@@ -16,7 +16,6 @@ is authoritative; clarify only if that distinction materially changes the work.
 Read and execute the selected workflow, loading each subordinate skill at its
 stage. Use the host agent to inspect, implement and repair code. Execute verification
 with the standalone commands in [scripts/README.md](../../scripts/README.md).
-No MCP server or extra agent orchestration is required.
 
 Keep `.fv/<project>/manifest.json` with workflow, stage, source scope, artifact
 hashes, approval evidence, checks and dependencies. Use `spec.md` for the human
@@ -28,4 +27,4 @@ Advance only on the workflow's acceptance conditions. Persist stage and evidence
 after each gate. On interruption read the manifest and raw results, compare source
 and artifact versions with `check_convergence.py`, and resume at the earliest invalid stage.
 Absent evidence is not a pass. Requirement changes in the user-intent workflow
-return to user review. Keep this router lightweight; methodologies belong below.
+return to user review.

@@ -6,8 +6,7 @@ FV helps a coding agent turn requirements into verified software using TLA+ and 
 
 Each verification responsibility has a dedicated script; executable skills link directly to
 the script they use. The host agent analyzes and writes code. FV supplies reusable skills, two workflows,
-and deterministic terminal tools. No MCP server, background service, or deductive
-proof tooling is required.
+and deterministic terminal tools.
 
 ## Two workflows
 
@@ -105,7 +104,7 @@ SANY/TLC checks and leaves report.json, raw logs, traces, provenance, a generate
 verification skill and an executable model-derived schedule. It tests positive and
 negative conformance, mutation/witness calibration, model-guided reproduction and
 repair, stale evidence, protected requirements, tool failures, and both workflows.
-No mocked TLC verdicts. See [tests/README.md](tests/README.md) for failure scenarios.
+See [tests/README.md](tests/README.md) for failure scenarios.
 
 The convergence method is informed by [Specula](https://arxiv.org/abs/2607.25333),
 and real-trace conformance techniques described

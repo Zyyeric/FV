@@ -1,7 +1,7 @@
 # End-to-end failure scenarios
 
 Run `python3 tests/e2e.py --out <new-directory>` with TLA2TOOLS configured. The suite
-runs real implementations and TLC, not isolated mock-based validator tests. It keeps
+runs real implementations and TLC. It keeps
 raw logs, source snapshots, generated adapters, counterexamples, schedules, a packaged
 verification skill, and report.json so every result is inspectable and repeatable.
 
