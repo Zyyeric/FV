@@ -1,8 +1,18 @@
-# End-to-end failure scenarios
+# Harness end-to-end tests
+
+Automated tests check deterministic contracts through real CLI, implementation and
+TLC executions. The counter is a fixed fixture for these checks; no agent solves it.
+Assert observable verdicts, evidence validity and replay behavior. Keep repeatable
+artifacts for each run.
+
+Evaluate skill effectiveness on realistic repository tasks with an executing agent.
+Assess property selection, source/model correspondence, bug reproduction and repair
+under relevant concurrency and failures. Record agent interventions and failures
+alongside the resulting code and verification evidence.
 
 Run `python3 tests/e2e.py --out <new-directory>` with TLA2TOOLS configured. The suite
-runs real implementations and TLC. It keeps
-raw logs, source snapshots, generated adapters, counterexamples, schedules, a packaged
+runs real implementations and TLC. It keeps raw logs, source snapshots, generated
+adapters, counterexamples, schedules, a packaged
 verification skill, and report.json so every result is inspectable and repeatable.
 
 The verifier can fail dangerously by accepting a trace prefix, matching only action
