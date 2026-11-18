@@ -57,7 +57,7 @@ Record baseline bounds and assumptions in spec.md; review transitive property
 helpers for semantic changes. Hashes cannot establish semantic equivalence or
 authenticate approval text.
 
-`run_tlc.py` modes reuse the old runner's responsibilities:
+`run_tlc.py` supports these modes:
 
 | Mode | Successful result | Other results |
 |---|---|---|
@@ -218,20 +218,10 @@ safety/liveness coverage and whether the patch implements the candidate remain
 source/model audit responsibilities. The gate verifies declared evidence, not the
 truth of human-written root-cause prose. No repair is automatically merged.
 
-## Packaging and migration
+## Packaging
 
 `package_regression.py` requires convergence, copies all declared artifacts plus the standalone
 scripts, generates verify-project/SKILL.md and freshly runs the suite/gate there.
 The source-root path is adjusted to the same source checkout. On another machine,
 point it at the real checkout and regenerate traces/evidence. Reproduction commands
 remain those of the target repository. Keep the generated validation.json and logs.
-
-The old MCP runner's check/witness/simulation/trace modes and expected-verdict suite
-are now direct CLI operations. Legacy `brief.md` becomes spec.md; Base.tla becomes
-one project-named primary module; mapping.md can become inline source annotations.
-Move old checks.json entries into manifest.checks (name → id, explicit kind/mode),
-then add acceptance, source scope, trace provenance, audits and coverage declarations.
-There is no automatic assertion that legacy results meet the stronger gates. Old
-CommunityModules trace wrappers can be explored with `run_tlc.py --mode trace --trace ...`;
-converged suites use the structured adapter and collection provenance. Background
-MCP task IDs and MCP registration are retired; use terminal process management.

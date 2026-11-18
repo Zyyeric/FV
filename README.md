@@ -79,7 +79,7 @@ not prove universal implementation conformance or automatically discover complet
 ## Execute and rerun
 
 See [scripts/README.md](scripts/README.md) for prerequisites, the full manifest/trace
-schema, command examples, exit codes, migration notes and limitations. All utilities
+schema, command examples, exit codes and limitations. All utilities
 use Python's standard library and shell commands; tools record raw output and hashes.
 
 ```sh
