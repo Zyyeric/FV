@@ -29,7 +29,7 @@ def main():
     shutil.copy2(FIXTURE / 'counter.py', source / 'counter.py')
     subprocess.run(['git', 'init', '-q', str(source)], check=True)
     subprocess.run(['git', 'add', 'counter.py'], cwd=source, check=True)
-    subprocess.run(['git', '-c', 'user.name=FV test', '-c', 'user.email=fv@example.invalid', 'commit', '-qm', 'counter fixture'], cwd=source, check=True)
+    subprocess.run(['git', '-c', 'user.name=FV test', '-c', 'user.email=fv@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'counter fixture'], cwd=source, check=True)
     commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=source, text=True).strip()
     artifacts = source / '.fv/counter'
     artifacts.mkdir(parents=True)
@@ -85,6 +85,39 @@ def main():
     good_results = out / 'converged/results.json'
     verdict = gate('gate-converged', good_results)
     assert verdict['conformance'] == 'CONFORMANT_OBSERVED' and verdict['calibration'] == 'MODEL_CALIBRATED'
+
+    # Results must be checked independently of their editable success flags.
+    for case in ('false-success', 'missing-result', 'duplicate-result'):
+        report = json.loads(good_results.read_text())
+        if case == 'false-success':
+            report['results'][0].update(status='INCOMPLETE', as_expected=True)
+        elif case == 'missing-result':
+            report['results'].pop()
+        else:
+            report['results'].append(report['results'][0].copy())
+        edited = out / f'{case}.json'
+        save(edited, report)
+        rejected = gate(case, edited, 1)
+        assert rejected['status'] == 'INCOMPLETE', rejected
+        assert not any('Stale evidence' in error for error in rejected['errors']), rejected
+
+    report = json.loads(good_results.read_text())
+    log = Path(report['results'][0]['log'])
+    original_log = log.read_bytes()
+    try:
+        log.write_bytes(original_log + b'\nchanged after verification\n')
+        rejected = gate('changed-raw-log', good_results, 1)
+        assert rejected['status'] == 'INCOMPLETE', rejected
+        assert any('Missing or changed raw log' in error for error in rejected['errors']), rejected
+    finally:
+        log.write_bytes(original_log)
+    gate('restored-evidence', good_results)
+
+    # A refused rerun must preserve the complete previous evidence directory.
+    evidence = {p: p.read_bytes() for p in (out / 'converged').rglob('*') if p.is_file()}
+    refused = cli('preserve-existing-evidence', 'run_checks.py', manifest_path, '--out', out / 'converged', expected=2)
+    assert refused['status'] == 'INCOMPLETE', refused
+    assert evidence == {p: p.read_bytes() for p in (out / 'converged').rglob('*') if p.is_file()}
     cli('standalone-trace', 'check_traces.py', manifest_path, 'normal', '--out', out / 'standalone-trace')
     cli('standalone-corrupt-trace', 'check_traces.py', manifest_path, 'corrupt', '--out', out / 'standalone-corrupt-trace', expected=1)
     cli('fresh-convergence', 'check_convergence.py', manifest_path, '--out', out / 'fresh-convergence')
@@ -229,6 +262,58 @@ def main():
     save(manifest_path, manifest)
     suite('repair')
     gate('repair-validated', out / 'repair/results.json')
+
+    # A real subprocess can print success and still fail; repair packaging must stop.
+    manifest['checks'].append(dict(id='integration', kind='regression', mode='command', expect='success',
+                                   command=[sys.executable, '-c', "print('PASS', flush=True); raise SystemExit(7)"]))
+    manifest['repairs'][0]['regression_checks'].append('integration')
+    save(manifest_path, manifest)
+    cli('failed-integration', 'run_checks.py', manifest_path, '--out', out / 'failed-integration', expected=1)
+    failed_results = out / 'failed-integration/results.json'
+    report = json.loads(failed_results.read_text())
+    failed = next(r for r in report['results'] if r['id'] == 'integration')
+    assert report['unchanged'] and not report['all_as_expected'], report
+    assert failed['status'] == 'INCOMPLETE' and failed['process_exit'] == 7 and not failed['timeout'], failed
+    assert Path(failed['log']).read_text().strip() == 'PASS'
+    assert gate('failed-integration-gate', failed_results, 1)['status'] == 'INCOMPLETE'
+    cli('failed-integration-package', 'package_regression.py', manifest_path,
+        '--results', failed_results, '--out', out / 'rejected-integration-package', expected=2)
+    assert not (out / 'rejected-integration-package').exists()
+    manifest['checks'].pop()
+    manifest['repairs'][0]['regression_checks'].remove('integration')
+
+    # Green checks cannot override a separately recorded integration discrepancy.
+    manifest['discrepancies'] = ['Older pipeline work stalled during the integration run.']
+    save(manifest_path, manifest)
+    suite('unresolved-integration')
+    discrepancy_results = out / 'unresolved-integration/results.json'
+    rejected = gate('unresolved-integration-gate', discrepancy_results, 1)
+    assert rejected['status'] == 'INCOMPLETE' and 'Unresolved fidelity discrepancies' in rejected['errors'], rejected
+    cli('unresolved-integration-package', 'package_regression.py', manifest_path,
+        '--results', discrepancy_results, '--out', out / 'rejected-discrepancy-package', expected=2)
+    assert not (out / 'rejected-discrepancy-package').exists()
+    manifest['discrepancies'] = []
+
+    # Change a declared source file inside a real check, after the TLC checks passed.
+    manifest['checks'].append(dict(id='source-change', kind='regression', mode='command', expect='success',
+                                   command=[sys.executable, '-c', "from pathlib import Path; p = Path('counter.py'); p.write_text(p.read_text() + '\\n# changed during verification\\n')"]))
+    save(manifest_path, manifest)
+    try:
+        cli('source-change-during-run', 'run_checks.py', manifest_path, '--out', out / 'source-change-during-run', expected=1)
+        changed_results = out / 'source-change-during-run/results.json'
+        report = json.loads(changed_results.read_text())
+        assert report['all_as_expected'] and not report['unchanged'], report
+        assert gate('source-change-during-run-gate', changed_results, 1)['status'] == 'INCOMPLETE'
+        cli('source-change-during-run-package', 'package_regression.py', manifest_path,
+            '--results', changed_results, '--out', out / 'rejected-source-change-package', expected=2)
+        assert not (out / 'rejected-source-change-package').exists()
+    finally:
+        implementation.write_text(original_code)
+        manifest['checks'].pop()
+        save(manifest_path, manifest)
+    suite('restored-repair')
+    assert gate('restored-repair-gate', out / 'restored-repair/results.json')['status'] == 'CONVERGED'
+
     manifest['repairs'][0]['regression_checks'] = []
     save(manifest_path, manifest)
     suite('repair-without-regression')

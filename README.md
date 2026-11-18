@@ -93,7 +93,7 @@ source revisions, refresh real traces and source annotations, and rerun suite pl
 gate before accepting new evidence. Hash changes cannot be cleared just by editing
 a recorded version. Use fresh output directories to preserve earlier evidence.
 
-## End-to-end verification
+## Harness end-to-end tests
 
 ```sh
 TLA2TOOLS=/absolute/path/to/tla2tools.jar python3 tests/e2e.py --out .fv-test-output/run-1
@@ -103,7 +103,9 @@ This creates an isolated git repository, executes a real Python counter, runs ac
 SANY/TLC checks and leaves report.json, raw logs, traces, provenance, a generated
 verification skill and an executable model-derived schedule. It tests positive and
 negative conformance, mutation/witness calibration, model-guided reproduction and
-repair, stale evidence, protected requirements, tool failures, and both workflows.
+repair, stale evidence, protected requirements, tool failures, and workflow approval gates.
+The counter is a fixed harness fixture. Skill effectiveness is evaluated through
+agent execution on realistic repository tasks.
 See [tests/README.md](tests/README.md) for failure scenarios.
 
 The convergence method is informed by [Specula](https://arxiv.org/abs/2607.25333),
