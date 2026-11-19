@@ -141,6 +141,9 @@ a recorded version. Use fresh output directories to preserve earlier evidence.
 
 ## Harness end-to-end tests
 
+Run `python3 tests/plugin_e2e.py --out .fv-test-output/plugin-1` for installation,
+repeat setup, runtime failures and TLC counterexample export from a copied plugin.
+
 ```sh
 python3 tests/e2e.py --out .fv-test-output/run-1
 ```
