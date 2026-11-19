@@ -143,6 +143,9 @@ a recorded version. Use fresh output directories to preserve earlier evidence.
 
 ## Harness end-to-end tests
 
+Run `python3 tests/setup_e2e.py --out .fv-test-output/setup-1` for installation,
+repeat setup, runtime failures and TLC counterexample export through the installed skill.
+
 ```sh
 python3 tests/e2e.py --out .fv-test-output/run-1
 ```
