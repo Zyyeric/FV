@@ -1,8 +1,18 @@
-# End-to-end failure scenarios
+# Harness end-to-end tests
+
+Automated tests check deterministic contracts through real CLI, implementation and
+TLC executions. The counter is a fixed fixture for these checks; no agent solves it.
+Assert observable verdicts, evidence validity and replay behavior. Keep repeatable
+artifacts for each run.
+
+Evaluate skill effectiveness on realistic repository tasks with an executing agent.
+Assess property selection, source/model correspondence, bug reproduction and repair
+under relevant concurrency and failures. Record agent interventions and failures
+alongside the resulting code and verification evidence.
 
 Run `python3 tests/e2e.py --out <new-directory>` with TLA2TOOLS configured. The suite
-runs real implementations and TLC. It keeps
-raw logs, source snapshots, generated adapters, counterexamples, schedules, a packaged
+runs real implementations and TLC. It keeps raw logs, source snapshots, generated
+adapters, counterexamples, schedules, a packaged
 verification skill, and report.json so every result is inspectable and repeatable.
 
 The verifier can fail dangerously by accepting a trace prefix, matching only action
@@ -10,6 +20,13 @@ names while ignoring state, trusting stale traces after code changes, treating a
 process exit as a completed proof, overlooking a disabled property, treating a tool
 error as a rejected trace, accepting an undetected mutant, or weakening approved
 requirements. Gates must also distinguish a real modeled bug from inaccurate modeling.
+
+Additional failure cases: edited success flags conceal an incomplete check; missing
+or duplicate results conceal coverage gaps; raw logs change after verification;
+rerunning into an existing directory overwrites evidence; a failing subprocess prints
+success; source changes during a running suite; or packaging accepts a repair despite
+a failed integration check or unresolved discrepancy. Tests must reject each case and
+verify that restoring valid evidence permits acceptance again.
 
 The suite exercises complete/corrupt real traces and first divergence, real witness
 and mutation checks, TLC-generated reproduction schedules on buggy/fixed code,
