@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Download FV's TLA+ tools, then verify the toolchain with doctor."""
+"""Download and check FV's TLA+ tools, then install the /fv skill."""
 import argparse
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -19,6 +20,10 @@ COMMUNITY_SHA256 = 'a3b27c40f1fb5085f30c6ead37e918457f8cfc62c1e50a1dc668ef592ad2
 
 
 def setup(args):
+    root = Path(__file__).resolve().parents[1]
+    skill = Path(os.environ.get('CLAUDE_CONFIG_DIR', Path.home() / '.claude')).expanduser() / 'skills' / 'fv'
+    if (skill.exists() or skill.is_symlink()) and skill.resolve() != root:
+        raise ValueError(f'{skill} already exists and does not point to {root}; move it before installing FV')
     errors = runtime_errors()
     if errors:
         return dict(status='BLOCKED', errors=errors, exit_code=2)
@@ -37,6 +42,11 @@ def setup(args):
                 raise ValueError(f'{jar.name} download SHA-256 mismatch; file not installed')
             download.replace(jar)
     result = diagnose(args.out or evidence_path())
+    if result['status'] == 'READY':
+        if not skill.exists():
+            skill.parent.mkdir(parents=True, exist_ok=True)
+            skill.symlink_to(root, target_is_directory=True)
+        result['skill'] = str(skill)
     result['tla2tools'] = str(tla_tools_path())
     result['community_modules'] = str(community_modules_path())
     result['tool_hashes'] = {str(jar): digest(jar) for jar, _, _ in tools}

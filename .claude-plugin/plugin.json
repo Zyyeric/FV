@@ -1,7 +1,0 @@
-{
-  "name": "fv",
-  "version": "0.1.0",
-  "description": "Specification-driven development with TLA+, real-trace conformance, bug repair, and regression verification.",
-  "author": {"name": "Zyyeric"},
-  "repository": "https://github.com/Zyyeric/FV"
-}
