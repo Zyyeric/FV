@@ -1,7 +1,8 @@
 # Standalone verification commands
 
 Run `python3 scripts/setup.py` once to download the official TLA+ 1.8.0 and
-CommunityModules 202611060952 JARs and verify their pinned SHA-256 checksums.
+CommunityModules 202611060952 JARs, verify their pinned SHA-256 checksums, and
+link the checkout as `~/.claude/skills/fv` (or `$CLAUDE_CONFIG_DIR/skills/fv`).
 Needs Python 3.10+, Bash, Git and Java 11+ already installed;
 missing runtimes produce installation guidance. No pip packages are required.
 
@@ -22,7 +23,7 @@ overrides its path, including setup's download destination. An explicitly select
 missing file is an error; standard-module-only verification can run without the
 default CommunityModules JAR. Doctor checks both tools using its single smoke model.
 Use [official releases](https://github.com/tlaplus/tlaplus/releases); retain the JAR
-hash recorded in results for reproducibility. From another repository or a plugin
+hash recorded in results for reproducibility. From another repository or a skill
 installation, use absolute paths to FV's scripts and keep project artifacts in the
 target repository.
 

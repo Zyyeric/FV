@@ -5,29 +5,29 @@ disable-model-invocation: true
 argument-hint: "[agent-driven | user-intent-driven]: task"
 ---
 
-# /fv:fv
+# /fv
 
 Start only when the user explicitly invokes this skill. The request is: $ARGUMENTS
 
-Resolve bundled files from `${CLAUDE_PLUGIN_ROOT}` (or this file's `../..` when
+Resolve bundled files from `${CLAUDE_SKILL_DIR}` (or this file's directory when
 read outside Claude Code), not from the target repository. Keep the working
 directory and `.fv/` output in the user's target repository. Use absolute paths
-to bundled scripts. Before verification, run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/doctor.py"`.
-If prerequisites are missing, run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/setup.py"`
+to bundled scripts. Before verification, run `python3 "${CLAUDE_SKILL_DIR}/scripts/doctor.py"`.
+If prerequisites are missing, run `python3 "${CLAUDE_SKILL_DIR}/scripts/setup.py"`
 to download the TLA+ tools; follow its runtime installation guidance if blocked.
 
-Primary verification script: [check_convergence.py](../../scripts/check_convergence.py). Validate recorded evidence before resuming a verification stage.
+Primary verification script: [check_convergence.py](./scripts/check_convergence.py). Validate recorded evidence before resuming a verification stage.
 
 Honor an explicitly selected workflow. Otherwise, an existing codebase/subsystem
-selects [agent-driven](../../workflows/agent-driven.md); a request to build desired
-behavior selects [user-intent-driven](../../workflows/user-intent-driven.md). For a
+selects [agent-driven](./workflows/agent-driven.md); a request to build desired
+behavior selects [user-intent-driven](./workflows/user-intent-driven.md). For a
 mixed request choose according to whether existing behavior or approved new intent
 is authoritative; clarify only if that distinction materially changes the work.
 
 Read and execute the selected workflow, reading each linked subordinate SKILL.md
 as a file at its stage. These internal stages are hidden from skill invocation.
 Use the host agent to inspect, implement and repair code. Execute verification
-with the standalone commands in [scripts/README.md](../../scripts/README.md).
+with the standalone commands in [scripts/README.md](./scripts/README.md).
 
 Keep `.fv/<project>/manifest.json` with workflow, stage, source scope, artifact
 hashes, approval evidence, checks and dependencies. Use `spec.md` for the human
@@ -38,5 +38,6 @@ are not. Inline source annotations normally suffice; do not require mapping.md.
 Advance only on the workflow's acceptance conditions. Persist stage and evidence
 after each gate. On interruption read the manifest and raw results, compare source
 and artifact versions with `check_convergence.py`, and resume at the earliest invalid stage.
+Use [templates/report.md](./templates/report.md) for the final verification report.
 Absent evidence is not a pass. Requirement changes in the user-intent workflow
 return to user review.

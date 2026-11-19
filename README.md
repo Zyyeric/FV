@@ -1,6 +1,6 @@
 # FV: agentic specification-driven development
 
-FV is a native Claude Code plugin that helps a coding agent turn requirements into verified software using TLA+ and TLC:
+FV is a manually invoked Claude Code skill that helps a coding agent turn requirements into verified software using TLA+ and TLC:
 
 **spec.md → primary TLA+ model → model convergence → bug hunting → bug solving → reusable regression verification.**
 
@@ -17,44 +17,47 @@ and deterministic terminal tools.
   with the user until explicit approval, formalize intended behavior, implement it,
   establish conformance, and use the same downstream convergence/hunt/repair tools.
 
-`/fv:fv` honors an explicit workflow selection; otherwise existing-code verification
+`/fv` honors an explicit workflow selection; otherwise existing-code verification
 selects agent-driven and desired-software development selects user-intent-driven.
 
 ```text
-/fv:fv agent-driven: Verify the reservation timeout and reuse logic in src/ledger.py.
-/fv:fv user-intent-driven: Build a reservation service that never allocates one slot to two active clients.
+/fv agent-driven: Verify the reservation timeout and reuse logic in src/ledger.py.
+/fv user-intent-driven: Build a reservation service that never allocates one slot to two active clients.
 ```
 
-## Load in Claude Code
+## Install in Claude Code
 
-Clone FV and set up its prerequisites:
+Clone FV and run setup:
 
 ```sh
 git clone https://github.com/Zyyeric/FV.git
 cd FV
 python3 scripts/setup.py
-python3 scripts/doctor.py
 ```
 
-Start Claude Code in your target repository, pointing it at the FV checkout:
+Setup downloads and checks the verification tools, then links
+`~/.claude/skills/fv` to this checkout. If you use `CLAUDE_CONFIG_DIR`, the link
+is created under that directory's `skills/` instead. An unrelated existing skill
+is never overwritten. Keep the checkout in place; `git pull` updates the installed skill.
+
+Start a new Claude Code session in your target repository:
 
 ```sh
 cd /path/to/target-repository
-claude --plugin-dir /absolute/path/to/FV
+claude
 ```
 
-Then invoke `/fv:fv <task>`. Pass `--plugin-dir` whenever you start a session that
-needs FV. This is the only public skill. It starts only when you invoke it;
-internal stage skills are hidden from both the slash menu and automatic selection,
-and the main workflow reads their files as needed. There are no automatic hooks.
-This uses Claude Code's [invocation controls](https://code.claude.com/docs/en/skills#control-who-invokes-a-skill).
+Then invoke `/fv <task>`. This is the only public skill. It starts only when you
+invoke it; internal stages are read as files when needed. There are no automatic
+hooks. This uses Claude Code's
+[invocation controls](https://code.claude.com/docs/en/skills#control-who-invokes-a-skill).
 
 Setup requires Python 3.10+, Bash, Git and Java 11+ on the host. It downloads the
 official TLA+ 1.8.0 and CommunityModules 202611060952 JARs, verifies their pinned
 SHA-256 checksums, then runs doctor. Missing host runtimes produce installation
 guidance and a nonzero exit. FV has no pip dependencies.
 The JARs are cached under `${XDG_CACHE_HOME:-$HOME/.cache}/fv/` as `tla2tools.jar`
-and `community/CommunityModules-deps.jar`, outside the plugin cache. All verification
+and `community/CommunityModules-deps.jar`, outside the checkout. All verification
 commands use them automatically. `TLA2TOOLS` and `COMMUNITY_MODULES` override the
 respective paths; `JAVA` overrides the Java executable. Existing JARs are checked
 and reused, never overwritten. To replace a broken JAR, remove it deliberately or
@@ -70,20 +73,19 @@ violation to verify CommunityModules loading and JSON counterexample export.
 It exits `0` only when all checks pass, otherwise `2`; it never downloads tools.
 Both commands accept `--out <fresh-directory>` and retain raw logs, the smoke model
 and `report.json` (default: a temporary directory printed
-in the result). During `/fv:fv`, the agent runs these commands from the installed
-plugin when needed. Setup needs network access only for missing JARs.
+in the result). During `/fv`, the agent runs these commands from the installed
+skill when needed. Setup needs network access only for missing JARs.
 
-The plugin layout follows [VStack](https://github.com/hao-ai-lab/vstack), with
+Direct skill installation follows [gstack](https://github.com/garrytan/gstack), with
 prerequisite download/check commands informed by
 [Specula's setup](https://github.com/specular-org/Specular/blob/main/scripts/infra/setup.sh).
 CommunityModules supplies additional operators for generated models and is included
 by default. Standard-module-only verification can still run without it.
 
-Previous symlink installs: remove only the FV skill links you created under
-`~/.claude/skills/` before enabling the plugin to avoid duplicate commands. Other
-agents can still read [skills/fv/SKILL.md](skills/fv/SKILL.md) directly; relative links
-resolve within the checkout. Bundled scripts must be addressed from that checkout,
-while generated `.fv/` artifacts belong in the target repository.
+To uninstall a setup-created link, remove `~/.claude/skills/fv` with `unlink`.
+Other agents can read [SKILL.md](SKILL.md) directly; relative links resolve within
+the checkout. Bundled scripts run from that checkout, while generated `.fv/`
+artifacts belong in the target repository.
 
 ## Artifacts and assurance
 
