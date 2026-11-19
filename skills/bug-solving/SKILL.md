@@ -1,6 +1,8 @@
 ---
 name: bug-solving
 description: Validate candidate repairs in TLA+ before patching confirmed implementation defects and rechecking conformance.
+user-invocable: false
+disable-model-invocation: true
 ---
 
 # Solve confirmed bugs using the model

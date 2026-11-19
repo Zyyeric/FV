@@ -51,13 +51,25 @@ def execute(command, cwd, timeout, log, env=None):
             return proc.returncode, True
 
 
+def tla_tools_path():
+    cache = Path(os.environ.get('XDG_CACHE_HOME', Path.home() / '.cache'))
+    return Path(os.environ.get('TLA2TOOLS', cache / 'fv/tla2tools.jar')).expanduser().resolve()
+
+
+def community_modules_path():
+    cache = Path(os.environ.get('XDG_CACHE_HOME', Path.home() / '.cache'))
+    # Keep it outside TLC's directory to avoid its manifest's implicit classpath.
+    return Path(os.environ.get('COMMUNITY_MODULES', cache / 'fv/community/CommunityModules-deps.jar')).expanduser().resolve()
+
+
 def java_command():
-    jar = Path(os.environ.get('TLA2TOOLS', Path.home() / 'fv-harnesses/tools/tla2tools.jar')).expanduser().resolve()
+    jar = tla_tools_path()
     if not jar.is_file():
-        raise ValueError('Set TLA2TOOLS to an official tla2tools.jar')
+        raise ValueError('Run scripts/setup.py or set TLA2TOOLS to an official tla2tools.jar')
     jars = [str(jar)]
-    if os.environ.get('COMMUNITY_MODULES'):
-        jars.append(str(Path(os.environ['COMMUNITY_MODULES']).expanduser().resolve()))
+    community = community_modules_path()
+    if community.is_file() or os.environ.get('COMMUNITY_MODULES'):
+        jars.append(str(community))
     return [os.environ.get('JAVA', 'java'), '-XX:+UseParallelGC', '-cp', os.pathsep.join(jars)], {p: digest(p) for p in jars}
 
 

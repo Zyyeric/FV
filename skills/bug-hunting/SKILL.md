@@ -1,6 +1,8 @@
 ---
 name: bug-hunting
 description: Explore converged TLA+ models with targeted TLC configurations and confirm candidate defects through real code.
+user-invocable: false
+disable-model-invocation: true
 ---
 
 # Hunt and reproduce

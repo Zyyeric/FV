@@ -1,6 +1,8 @@
 ---
 name: model-convergence
 description: Mechanically check real execution conformance, calibrate a TLA+ model and enforce versioned FV convergence gates.
+user-invocable: false
+disable-model-invocation: true
 ---
 
 # Converge implementation and model

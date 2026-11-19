@@ -1,6 +1,8 @@
 ---
 name: spec-elicitation
 description: Develop spec.md from user intent using observable examples, failure semantics and explicit unresolved choices.
+user-invocable: false
+disable-model-invocation: true
 ---
 
 # Elicit the intended behavior

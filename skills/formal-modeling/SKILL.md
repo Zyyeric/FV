@@ -1,6 +1,8 @@
 ---
 name: formal-modeling
 description: Build one source-anchored primary TLA+ model from spec.md and protect its accepted properties.
+user-invocable: false
+disable-model-invocation: true
 ---
 
 # Formalize the specification

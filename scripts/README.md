@@ -1,12 +1,30 @@
 # Standalone verification commands
 
-Needs Python 3.10+, Bash, Java 11+ and an official TLA+ tools JAR supporting
-`-dumpTrace json` and `-noGenerateSpecTE` (the 1.8.0 prerelease/rolling build).
-Set `TLA2TOOLS` to its absolute path, optionally `JAVA` to the Java executable.
-`COMMUNITY_MODULES` is optional for project models using those modules; the generated
-trace adapter uses standard TLA+ modules.
+Run `python3 scripts/setup.py` once to download the official TLA+ 1.8.0 and
+CommunityModules 202611060952 JARs and verify their pinned SHA-256 checksums.
+Needs Python 3.10+, Bash, Git and Java 11+ already installed;
+missing runtimes produce installation guidance. No pip packages are required.
+
+Run `python3 scripts/doctor.py` to check runtimes plus one tiny TLC model with an
+expected violation, a CommunityModules operator and JSON counterexample export
+(`-dumpTrace json` and `-noGenerateSpecTE`). It does not install anything.
+Both commands accept `--out <fresh-directory>` to retain evidence and exit `0` on
+success, `2` when blocked/incomplete. Default evidence goes to a printed
+temporary directory. Setup reuses existing JARs and fails if they do not work.
+
+Tools use `${XDG_CACHE_HOME:-$HOME/.cache}/fv/tla2tools.jar` by default. Set `TLA2TOOLS`
+to override the JAR path (also the download destination for setup), optionally
+`JAVA` to the Java executable. Users of the old `~/fv-harnesses/tools/tla2tools.jar`
+default can keep that installation by exporting `TLA2TOOLS` explicitly.
+Setup also installs `${XDG_CACHE_HOME:-$HOME/.cache}/fv/community/CommunityModules-deps.jar`.
+Commands automatically add it to the classpath when present. `COMMUNITY_MODULES`
+overrides its path, including setup's download destination. An explicitly selected
+missing file is an error; standard-module-only verification can run without the
+default CommunityModules JAR. Doctor checks both tools using its single smoke model.
 Use [official releases](https://github.com/tlaplus/tlaplus/releases); retain the JAR
-hash recorded in results for reproducibility.
+hash recorded in results for reproducibility. From another repository or a plugin
+installation, use absolute paths to FV's scripts and keep project artifacts in the
+target repository.
 
 ## Script responsibilities
 
