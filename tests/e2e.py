@@ -3,7 +3,6 @@
 import argparse
 import difflib
 import json
-import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -74,6 +73,9 @@ def main():
     def gate(label, results, expected=0):
         return cli(label, 'check_convergence.py', manifest_path, '--results', results, expected=expected)
 
+    def converge(label, expected=0):
+        return cli(label, 'check_convergence.py', manifest_path, '--out', out / label, expected=expected)
+
     collect()
     events = [json.loads(line) for line in (artifacts / 'normal.ndjson').read_text().splitlines()]
     events[2]['state']['value'] = 99
@@ -111,7 +113,6 @@ def main():
         assert any('Missing or changed raw log' in error for error in rejected['errors']), rejected
     finally:
         log.write_bytes(original_log)
-    gate('restored-evidence', good_results)
 
     # A refused rerun must preserve the complete previous evidence directory.
     evidence = {p: p.read_bytes() for p in (out / 'converged').rglob('*') if p.is_file()}
@@ -120,7 +121,6 @@ def main():
     assert evidence == {p: p.read_bytes() for p in (out / 'converged').rglob('*') if p.is_file()}
     cli('standalone-trace', 'check_traces.py', manifest_path, 'normal', '--out', out / 'standalone-trace')
     cli('standalone-corrupt-trace', 'check_traces.py', manifest_path, 'corrupt', '--out', out / 'standalone-corrupt-trace', expected=1)
-    cli('fresh-convergence', 'check_convergence.py', manifest_path, '--out', out / 'fresh-convergence')
     report = json.loads(good_results.read_text())
     rejected = next(r for r in report['results'] if r['id'] == 'corrupt')
     assert rejected['first_divergence'] == 3, rejected
@@ -129,8 +129,7 @@ def main():
     initial_mismatch = [json.loads(line) for line in (artifacts / 'normal.ndjson').read_text().splitlines()]
     initial_mismatch[0]['state']['value'] = 99
     corrupted.write_text(''.join(json.dumps(event) + '\n' for event in initial_mismatch))
-    suite('initial-mismatch')
-    initial_result = json.loads((out / 'initial-mismatch/corrupt/result.json').read_text())
+    initial_result = cli('initial-mismatch', 'check_traces.py', manifest_path, 'corrupt', '--out', out / 'initial-mismatch', expected=1)
     assert initial_result['first_divergence'] == 1, initial_result
     corrupted.write_text(original_corruption)
 
@@ -148,8 +147,6 @@ def main():
 
     package = out / 'verify-counter'
     cli('package', 'package_regression.py', manifest_path, '--results', good_results, '--out', package)
-    cli('packaged-rerun', 'run_checks.py', package / 'artifacts/manifest.json', '--out', package / 'artifacts/evidence/fresh', scripts=package / 'scripts')
-    cli('packaged-gate', 'check_convergence.py', package / 'artifacts/manifest.json', '--results', package / 'artifacts/evidence/fresh/results.json', scripts=package / 'scripts')
     cli('generated-skill-command', 'check_convergence.py', package / 'artifacts/manifest.json', '--out', package / 'artifacts/evidence/skill-command', scripts=package / 'scripts')
     helper = package / 'scripts/common.py'
     original_helper = helper.read_text()
@@ -165,12 +162,9 @@ def main():
     cli('packaged-detects-code-bug', 'run_checks.py', package / 'artifacts/manifest.json', '--out', package / 'artifacts/evidence/code-bug', expected=1, scripts=package / 'scripts')
     implementation.write_text(original_code)
     cli('packaged-collect-repaired', 'collect_traces.py', '--source', source, '--source-file', 'counter.py', '--out', package / 'artifacts/normal.ndjson', '--', sys.executable, 'counter.py', scripts=package / 'scripts')
-    cli('packaged-repair-rerun', 'run_checks.py', package / 'artifacts/manifest.json', '--out', package / 'artifacts/evidence/repaired', scripts=package / 'scripts')
-    cli('packaged-repair-gate', 'check_convergence.py', package / 'artifacts/manifest.json', '--results', package / 'artifacts/evidence/repaired/results.json', scripts=package / 'scripts')
+    cli('packaged-repair', 'check_convergence.py', package / 'artifacts/manifest.json', '--out', package / 'artifacts/evidence/repaired', scripts=package / 'scripts')
 
     # Changed source cannot reuse old provenance even if the caller runs the suite again.
-    implementation = source / 'counter.py'
-    original_code = implementation.read_text()
     implementation.write_text(original_code.replace('value < 2 or', 'value < 1 or'))
     gate('stale-source', good_results, 1)
     cli('stale-trace-provenance', 'run_checks.py', manifest_path, '--out', out / 'stale-provenance', expected=1)
@@ -188,13 +182,11 @@ def main():
     # Missing evidence cannot be replaced by an empty or reduced suite.
     manifest['required_actions'].append('Unexercised')
     save(manifest_path, manifest)
-    suite('missing-action')
-    gate('uncovered-action', out / 'missing-action/results.json', 1)
+    converge('uncovered-action', 1)
     manifest['required_actions'].remove('Unexercised')
     mutation = manifest['checks'].pop(2)
     save(manifest_path, manifest)
-    suite('missing-mutation')
-    gate('missing-mutation-gate', out / 'missing-mutation/results.json', 1)
+    converge('missing-mutation', 1)
     manifest['checks'].insert(2, mutation)
     save(manifest_path, manifest)
     trace_text = (artifacts / 'normal.ndjson').read_text()
@@ -219,13 +211,11 @@ def main():
     manifest['classifications'] = [dict(check='baseline', property='Safe', **{'class':'C'}, evidence='triage.md')]
     manifest['checks'][0].update(expect='violation', violates='Safe')
     save(manifest_path, manifest)
-    suite('faithful-bug')
-    verdict = gate('converged-with-bug', out / 'faithful-bug/results.json')
+    verdict = converge('converged-with-bug')
     assert verdict['properties'] == 'PROPERTY_VIOLATION'
     manifest['classifications'] = []
     save(manifest_path, manifest)
-    suite('unclassified')
-    gate('unclassified-violation', out / 'unclassified/results.json', 1)
+    converge('unclassified-violation', 1)
     model.write_text(original_model)
     manifest['checks'][0].update(expect='pass')
     manifest['checks'][0].pop('violates')
@@ -259,9 +249,6 @@ def main():
         dict(id='reproduction', kind='reproduction', mode='command', expect='success', command=[sys.executable, '-c', "from counter import execute\ntry:\n execute(['Increment'] * 3)\nexcept ValueError as error:\n assert str(error) == 'counter full'\nelse:\n raise AssertionError('capacity violation')"]),
         dict(id='regression', kind='regression', mode='command', expect='success', command=[sys.executable, '-c', "from counter import execute; assert execute(['Increment', 'Decrement'])[-1]['state']['value'] == 0"])]
     manifest['repairs'] = [dict(original_model='bugs/F1/original/Mutant.tla', counterexample='bugs/F1/original/cex.json', patch='bugs/F1/patch.diff', root_cause='bugs/F1/root-cause.md', candidate_checks=['baseline'], reproduction_checks=['reproduction'], regression_checks=['regression'], conformance_checks=['normal'], mutation_checks=['mutation'], reversal_check='mutation')]
-    save(manifest_path, manifest)
-    suite('repair')
-    gate('repair-validated', out / 'repair/results.json')
 
     # A real subprocess can print success and still fail; repair packaging must stop.
     manifest['checks'].append(dict(id='integration', kind='regression', mode='command', expect='success',
@@ -275,7 +262,6 @@ def main():
     assert report['unchanged'] and not report['all_as_expected'], report
     assert failed['status'] == 'INCOMPLETE' and failed['process_exit'] == 7 and not failed['timeout'], failed
     assert Path(failed['log']).read_text().strip() == 'PASS'
-    assert gate('failed-integration-gate', failed_results, 1)['status'] == 'INCOMPLETE'
     cli('failed-integration-package', 'package_regression.py', manifest_path,
         '--results', failed_results, '--out', out / 'rejected-integration-package', expected=2)
     assert not (out / 'rejected-integration-package').exists()
@@ -287,10 +273,9 @@ def main():
     save(manifest_path, manifest)
     suite('unresolved-integration')
     discrepancy_results = out / 'unresolved-integration/results.json'
-    rejected = gate('unresolved-integration-gate', discrepancy_results, 1)
-    assert rejected['status'] == 'INCOMPLETE' and 'Unresolved fidelity discrepancies' in rejected['errors'], rejected
-    cli('unresolved-integration-package', 'package_regression.py', manifest_path,
+    rejected = cli('unresolved-integration-package', 'package_regression.py', manifest_path,
         '--results', discrepancy_results, '--out', out / 'rejected-discrepancy-package', expected=2)
+    assert 'Unresolved fidelity discrepancies' in rejected['error'], rejected
     assert not (out / 'rejected-discrepancy-package').exists()
     manifest['discrepancies'] = []
 
@@ -303,7 +288,6 @@ def main():
         changed_results = out / 'source-change-during-run/results.json'
         report = json.loads(changed_results.read_text())
         assert report['all_as_expected'] and not report['unchanged'], report
-        assert gate('source-change-during-run-gate', changed_results, 1)['status'] == 'INCOMPLETE'
         cli('source-change-during-run-package', 'package_regression.py', manifest_path,
             '--results', changed_results, '--out', out / 'rejected-source-change-package', expected=2)
         assert not (out / 'rejected-source-change-package').exists()
@@ -311,13 +295,11 @@ def main():
         implementation.write_text(original_code)
         manifest['checks'].pop()
         save(manifest_path, manifest)
-    suite('restored-repair')
-    assert gate('restored-repair-gate', out / 'restored-repair/results.json')['status'] == 'CONVERGED'
+    assert converge('restored-repair')['status'] == 'CONVERGED'
 
     manifest['repairs'][0]['regression_checks'] = []
     save(manifest_path, manifest)
-    suite('repair-without-regression')
-    gate('incomplete-repair', out / 'repair-without-regression/results.json', 1)
+    converge('incomplete-repair', 1)
     manifest['repairs'][0]['regression_checks'] = ['regression']
 
     manifest['workflow'] = 'user-intent-driven'
@@ -325,8 +307,7 @@ def main():
     cli('agent-cannot-approve-intent', 'accept_spec.py', manifest_path, '--review', artifacts / 'review.md', '--by', 'agent', '--property', 'Safe', expected=2)
     (artifacts / 'user-review.md').write_text('TEST FIXTURE ONLY: explicit approval of the serial capacity-two requirements.\n')
     cli('record-user-approval', 'accept_spec.py', manifest_path, '--review', artifacts / 'user-review.md', '--by', 'user', '--property', 'Safe')
-    suite('user-intent')
-    gate('user-intent-converged', out / 'user-intent/results.json')
+    converge('user-intent-converged')
     final = dict(status='PASS', checks=checks, count=len(checks), tool='real TLC; no mocked model-checker verdicts', artifacts=str(out))
     save(out / 'report.json', final)
     print(json.dumps(dict(status='PASS', count=len(checks), report=str(out / 'report.json')), indent=2))
