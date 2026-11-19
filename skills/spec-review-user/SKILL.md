@@ -1,6 +1,8 @@
 ---
 name: spec-review-user
 description: Interactively review FV spec.md and record explicit user approval of its exact intended behavior.
+user-invocable: false
+disable-model-invocation: true
 ---
 
 # Review with the user

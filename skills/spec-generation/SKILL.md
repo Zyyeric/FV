@@ -1,6 +1,8 @@
 ---
 name: spec-generation
 description: Analyze existing code, contracts, history and consumers to produce evidence-backed spec.md for FV.
+user-invocable: false
+disable-model-invocation: true
 ---
 
 # Generate spec.md from an implementation

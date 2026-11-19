@@ -1,6 +1,8 @@
 ---
 name: package-regression
 description: Package a converged FV project into a reusable verify-project skill and rerun its standalone verification commands.
+user-invocable: false
+disable-model-invocation: true
 ---
 
 # Package reusable verification
