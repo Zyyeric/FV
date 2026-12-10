@@ -10,6 +10,8 @@ disable-model-invocation: true
 Primary verification script: [run_tlc.py](../../scripts/run_tlc.py). Execute targeted exhaustive or simulation configurations and retain their verdicts.
 
 Start from converged evidence and preserve C findings discovered during convergence.
+Check the [dependency audit](../dependency-analysis/SKILL.md) for this hunt. Exercise
+contract interactions and the protections known to exclude them at the source revision.
 For each important risk in spec.md, create MC_hunt_<risk>.cfg with explicit fault
 budgets, bounds and environment assumptions. Run bounded exhaustive check mode;
 use finite simulation for deeper exploration when useful. A timeout is incomplete;

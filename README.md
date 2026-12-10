@@ -5,10 +5,10 @@ FV is a manually invoked Claude Code skill that helps a coding agent turn requir
 **spec.md → primary TLA+ model → model convergence → bug hunting → bug solving → reusable regression verification.**
 
 Each verification responsibility has a dedicated script; executable skills link directly to
-the script they use. The host agent analyzes and writes code. FV supplies reusable skills, two workflows,
+the script they use. The host agent analyzes and writes code. FV supplies reusable skills, three workflows,
 and deterministic terminal tools.
 
-## Two workflows
+## Workflows
 
 - **[Agent-driven](workflows/agent-driven.md):** analyze an existing subsystem,
   generate evidence-backed spec.md, model actual behavior with source annotations,
@@ -16,13 +16,18 @@ and deterministic terminal tools.
 - **[User-intent-driven](workflows/user-intent-driven.md):** elicit spec.md, iterate
   with the user until explicit approval, formalize intended behavior, implement it,
   establish conformance, and use the same downstream convergence/hunt/repair tools.
+- **[Failure diagnosis](workflows/diagnose.md)** starts with an observed symptom,
+  searches the implementation model for matching executions, and reports what the
+  incident evidence establishes about each possible cause.
 
-`/fv` honors an explicit workflow selection; otherwise existing-code verification
-selects agent-driven and desired-software development selects user-intent-driven.
+`/fv` honors an explicit workflow selection. A request to explain an observed
+incident selects diagnosis. Existing-code verification selects agent-driven and
+desired-software development selects user-intent-driven.
 
 ```text
 /fv agent-driven: Verify the reservation timeout and reuse logic in src/ledger.py.
 /fv user-intent-driven: Build a reservation service that never allocates one slot to two active clients.
+/fv diagnose: Reservation B was granted and then disappeared before its expiry.
 ```
 
 ## Install in Claude Code
@@ -88,6 +93,13 @@ the checkout. Bundled scripts run from that checkout, while generated `.fv/`
 artifacts belong in the target repository.
 
 ## Artifacts and assurance
+
+Discovery and diagnosis both require [dependency analysis](skills/dependency-analysis/SKILL.md)
+on each run. Map caller and callee obligations, actual enforcement, and relevant
+shared state to the primary TLA+ model. Keep reusable behavior in that model.
+Case-specific `.tla` wrappers and `.cfg` files describe the scenario, observations
+and bounds. A cancellation contract that allows a queued callback to run after
+slot reuse can produce a different verdict from one that drains it.
 
 `spec.md` is the human-readable source of intended behavior: requirements, evidence,
 legal/illegal examples, assumptions, constraints and failures. `<project>.tla` is the

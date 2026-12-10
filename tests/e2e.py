@@ -12,6 +12,7 @@ import sys
 REPO = Path(__file__).resolve().parents[1]
 SCRIPTS = REPO / 'scripts'
 FIXTURE = REPO / 'tests/fixtures/counter'
+RESERVATION = REPO / 'tests/fixtures/reservation'
 
 
 def save(path, data):
@@ -27,8 +28,9 @@ def main():
     source = out / 'source'
     source.mkdir()
     shutil.copy2(FIXTURE / 'counter.py', source / 'counter.py')
+    shutil.copy2(RESERVATION / 'reservation.py', source / 'reservation.py')
     subprocess.run(['git', 'init', '-q', str(source)], check=True)
-    subprocess.run(['git', 'add', 'counter.py'], cwd=source, check=True)
+    subprocess.run(['git', 'add', 'counter.py', 'reservation.py'], cwd=source, check=True)
     subprocess.run(['git', '-c', 'user.name=FV test', '-c', 'user.email=fv@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'counter fixture'], cwd=source, check=True)
     commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=source, text=True).strip()
     artifacts = source / '.fv/counter'
@@ -41,11 +43,17 @@ def main():
     (artifacts / 'spec.md').write_text('# Counter\nSafe: capacity is two; decrement requires a positive count.\nLegal: 0 → 1 → 2 → 1. Illegal: 2 → 3. Serial execution only.\n')
     (artifacts / 'review.md').write_text('Agent review: capacity is specified as two and both operations preserve that bound.\n')
     (artifacts / 'audit.md').write_text('counter.py execute is serial. Increment and Decrement model its guarded updates. No hidden steps.\n')
+    save(artifacts / 'dependencies.json', {
+        'scope': 'Capacity across CLI dispatch and serial updates in counter.execute.',
+        'contracts': [dict(caller='counter CLI', callee='execute', requires='Recognized operation name',
+                           provides='Checks capacity on increment and underflow on decrement',
+                           enforcement='execute checks both guards before updating value',
+                           sources=['counter.py'], actions=['Increment', 'Decrement'])]})
     manifest_path = artifacts / 'manifest.json'
     manifest = dict(version=1, project='counter', workflow='agent-driven', stage='model-convergence', model='Counter.tla',
                     source=dict(root='../..', files=['counter.py']), inputs=['spec.md', 'mapping.json'],
                     required_actions=['Increment', 'Decrement'], required_scenarios=['normal'],
-                    audits=dict(source='audit.md', atomicity='audit.md'), discrepancies=[], classifications=[],
+                    audits=dict(source='audit.md', atomicity='audit.md', dependencies='dependencies.json'), discrepancies=[], classifications=[],
                     limitations=['Serial bounded counter; no concurrent scheduling or liveness claim.'], checks=[
         dict(id='baseline', kind='baseline', mode='check', spec='Counter.tla', config='MC.cfg', expect='pass', properties=['Safe']),
         dict(id='reachability', kind='witness', mode='witness', spec='Counter.tla', config='Witness.cfg', expect='reached', witnesses={'Witness_Increment':'Increment', 'Witness_Decrement':'Decrement'}),
@@ -56,7 +64,8 @@ def main():
     checks = []
 
     def cli(label, script, *arguments, expected=0, scripts=SCRIPTS):
-        process = subprocess.run([sys.executable, str(scripts / script), *map(str, arguments)], capture_output=True, text=True, timeout=120)
+        program = [str(scripts / script)] if script.endswith('.sh') else [sys.executable, str(scripts / script)]
+        process = subprocess.run([*program, *map(str, arguments)], capture_output=True, text=True, timeout=120)
         (out / f'{label}.stdout.json').write_text(process.stdout)
         (out / f'{label}.stderr.log').write_text(process.stderr)
         assert process.returncode == expected, (label, process.returncode, process.stdout, process.stderr)
@@ -85,6 +94,11 @@ def main():
     good_results = out / 'converged/results.json'
     verdict = gate('gate-converged', good_results)
     assert verdict['conformance'] == 'CONFORMANT_OBSERVED' and verdict['calibration'] == 'MODEL_CALIBRATED'
+    legacy = json.loads(manifest_path.read_text())
+    del legacy['audits']['dependencies']
+    save(manifest_path, legacy)
+    assert any('audits.dependencies' in e for e in gate('legacy-needs-dependency-review', good_results, 1)['errors'])
+    save(manifest_path, manifest)
 
     # Results must be checked independently of their editable success flags.
     for case in ('false-success', 'missing-result', 'duplicate-result'):
@@ -234,11 +248,15 @@ def main():
     cli('timeout', 'run_tlc.py', '--spec', model, '--config', cfg, '--out', out / 'timeout', '--timeout', '0.001', expected=2)
     cli('simulation', 'run_tlc.py', '--spec', model, '--config', cfg, '--mode', 'simulate', '--samples', '5', '--depth', '10', '--out', out / 'simulation')
     live = artifacts / 'Liveness.tla'
-    live.write_text('---- MODULE Liveness ----\nEXTENDS Counter\nEventuallyTwo == <> (value = 2)\n====\n')
+    live.write_text('---- MODULE Liveness ----\nEXTENDS Counter\nEventuallyTwo == <> (value = 2)\nNoIncidentMatch == EventuallyTwo\n====\n')
     live_cfg = artifacts / 'Liveness.cfg'
     live_cfg.write_text('SPECIFICATION Spec\nPROPERTY EventuallyTwo\n')
     liveness = cli('liveness-violation', 'run_tlc.py', '--spec', live, '--config', live_cfg, '--require-property', 'EventuallyTwo', '--out', out / 'liveness', expected=1)
     assert liveness['violated'] == ['EventuallyTwo'], liveness
+    live_cfg.write_text('SPECIFICATION Spec\nPROPERTY NoIncidentMatch\n')
+    symptom_only = cli('description-only-liveness', 'run_tlc.py', '--mode', 'incident', '--spec', live,
+                       '--config', live_cfg, '--out', out / 'description-only-liveness')
+    assert symptom_only['status'] == 'INCIDENT_MATCH' and Path(symptom_only['counterexample']).is_file()
     live.unlink()
     live_cfg.unlink()
     broken = artifacts / 'Broken.tla'
@@ -327,6 +345,43 @@ def main():
     cli('record-user-approval', 'accept_spec.py', manifest_path, '--review', artifacts / 'user-review.md', '--by', 'user', '--property', 'Safe')
     suite('user-intent')
     gate('user-intent-converged', out / 'user-intent/results.json')
+    # The same allocator is checked through discovery, case search and its real API.
+    case = source / '.fv/reservation'
+    case.mkdir()
+    for item in RESERVATION.iterdir():
+        if item.suffix in ('.tla', '.cfg', '.json', '.md'):
+            shutil.copy2(item, case / item.name)
+    shutil.copy2(REPO / 'templates/IncidentSearch.tla', case)
+    case_manifest = case / 'manifest.json'
+    cli('accept-reservation', 'accept_spec.py', case_manifest, '--review', case / 'spec.md', '--by', 'agent', '--property', 'KeepsB')
+    paired = out / 'contract-controls'
+    cli('contract-controls', 'run_checks.py', case_manifest, '--out', paired)
+    results = {r['id']: r for r in json.loads((paired / 'results.json').read_text())['results']}
+    assert results['hunt-queued']['violated'] == ['KeepsB'] and results['hunt-drained']['status'] == 'PROPERTY_PASS'
+    assert results['queued']['status'] == 'INCIDENT_MATCH' and results['drained']['status'] == 'NO_MATCH_WITHIN_BOUNDS'
+    verdict = cli('incident-is-not-conformance', 'check_convergence.py', case_manifest, '--results', paired / 'results.json', expected=1)
+    assert verdict['conformance'] == 'INCOMPLETE'
+    states = json.loads(Path(results['queued']['counterexample']).read_text())['counterexample']['state']
+    actual = json.loads(subprocess.check_output([sys.executable, source / 'reservation.py']))
+    assert [s['owner'] for _, s in states] == actual == ['A', 'A', 'free', 'B', 'free']
+    assert json.loads(subprocess.check_output([sys.executable, source / 'reservation.py', '--drain']))[-1] == 'B'
+    selected = out / 'one-incident'
+    assert cli('one-incident', 'check-incident.sh', case_manifest, 'drained', selected, expected=1)['status'] == 'NO_MATCH_WITHIN_BOUNDS'
+    assert [r['id'] for r in json.loads((selected / 'results.json').read_text())['results']] == ['drained']
+    unordered = cli('unordered-observations', 'run_tlc.py', '--mode', 'incident', '--spec', case / 'ReservationIncident.tla',
+                    '--config', case / 'Unordered.cfg', '--out', out / 'unordered')
+    assert unordered['status'] == 'INCIDENT_MATCH'
+    cli('preserve-incident-run', 'check-incident.sh', case_manifest, 'drained', selected, expected=2)
+    cli('incident-requires-its-property', 'run_tlc.py', '--mode', 'incident', '--spec', case / 'ReservationIncident.tla',
+        '--config', case / 'HuntQueued.cfg', '--out', out / 'wrong-incident-property', expected=2)
+    cli('incident-timeout', 'run_tlc.py', '--mode', 'incident', '--spec', case / 'ReservationIncident.tla',
+        '--config', case / 'Queued.cfg', '--timeout', '0.001', '--out', out / 'incident-timeout', expected=2)
+    audit = case / 'dependencies.json'
+    review = json.loads(audit.read_text())
+    review['contracts'][0]['actions'] = ['UnmodeledCallback']
+    save(audit, review)
+    invalid = cli('unmapped-contract', 'check-incident.sh', case_manifest, 'queued', out / 'unmapped-contract', expected=2)
+    assert 'scoped actions' in invalid['error'], invalid
     final = dict(status='PASS', checks=checks, count=len(checks), tool='real TLC; no mocked model-checker verdicts', artifacts=str(out))
     save(out / 'report.json', final)
     print(json.dumps(dict(status='PASS', count=len(checks), report=str(out / 'report.json')), indent=2))

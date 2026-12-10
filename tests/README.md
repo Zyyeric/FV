@@ -38,3 +38,8 @@ a serial bounded counter; concurrency/fault scheduling remains a target-specific
 The suite invokes each dedicated script directly, exercises individual trace checks
 and the generated skill's convergence command, and verifies that changes to a shared
 verification helper invalidate existing evidence.
+
+The [reservation fixture](fixtures/reservation) exercises both discovery and
+diagnosis on one allocator, two cancellation contracts and a sparse incident
+history. The suite compares the TLC witness to the real allocator and checks the
+bounded miss, invalid targets, timeout and missing contract coverage.

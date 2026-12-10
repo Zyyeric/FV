@@ -4,14 +4,14 @@ import argparse
 from pathlib import Path
 import sys
 from common import digest, read_json, read_manifest, run_cli, write_json
-from evidence import snapshot
+from evidence import dependency_errors, snapshot
 from accept_spec import acceptance_errors
-from run_checks import EXPECT, suite
+from run_checks import meets_expectation, suite
 
 def gate(path, results_path):
     manifest, base = read_manifest(path), path.parent
     report = read_json(results_path)
-    errors = acceptance_errors(manifest, base)
+    errors = acceptance_errors(manifest, base) + dependency_errors(manifest, base)
     if report['snapshot'] != snapshot(path) or not report['unchanged']:
         errors.append('Stale evidence: source, artifacts or manifest changed')
     checks = {c['id']: c for c in manifest['checks']}
@@ -27,10 +27,7 @@ def gate(path, results_path):
     for name, check in checks.items():
         result = results.get(name, {})
         # Derive acceptance again; never trust an editable as_expected flag alone.
-        expected = EXPECT.get(check['expect'])
-        ok = result.get('status') == expected and result.get('as_expected') is True
-        if check['expect'] == 'violation':
-            ok &= bool(check.get('violates')) and result.get('violated') == [check['violates']]
+        ok = meets_expectation(check, result) and result.get('as_expected') is True
         if not ok:
             errors.append(f'Check did not meet expected verdict: {name}')
         log = result.get('log')

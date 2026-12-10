@@ -37,6 +37,7 @@ Each command has its own implementation and `--help`.
 | [accept_spec.py](accept_spec.py) | Record approval and protect specification definitions | spec-review-user |
 | [collect_traces.py](collect_traces.py) | Collect real executions with source provenance | model-convergence support |
 | [check_traces.py](check_traces.py) | Generate adapters and validate one complete trace | model-convergence support |
+| [check-incident.sh](check-incident.sh) | Run one evidence-constrained TLC search and print its verdict and results path | failure diagnosis |
 | [run_tlc.py](run_tlc.py) | TLC execution, coverage and verdict interpretation | bug-hunting |
 | [run_checks.py](run_checks.py) | Execute declared checks and record suite evidence | shared suite execution |
 | [check_convergence.py](check_convergence.py) | Convergence and repair gates; `--out` runs fresh checks first | model-convergence, bug-solving |
@@ -84,6 +85,7 @@ authenticate approval text.
 | witness | WITNESSES_REACHED, every enabled Witness_* violated and exploration complete | WITNESS_MISSING or INCOMPLETE |
 | simulate | SAMPLED_NO_VIOLATION after `--samples` finite runs of `--depth` | PROPERTY_VIOLATION or INCOMPLETE; never exhaustive |
 | trace | CONFORMANT_OBSERVED, completion invariant violated | TRACE_REJECTED only after completed exploration, otherwise INCOMPLETE |
+| incident | INCIDENT_MATCH, with a TLC witness for NoIncidentMatch | NO_MATCH_WITHIN_BOUNDS after exhaustive search, otherwise INCOMPLETE |
 
 Exit codes: `0` successful operation/expected suite outcomes/accepted gate; `1`
 finding, unexpected verdict or unmet convergence conditions; `2` execution/input
@@ -111,7 +113,7 @@ from `tests/e2e.py` and its output `source/.fv/counter/manifest.json`. Minimal s
   "inputs": ["spec.md", "mapping.json", "harness/collect.sh"],
   "required_actions": ["Reserve", "Release"],
   "required_scenarios": ["normal", "timeout"],
-  "audits": {"source": "source-audit.md", "atomicity": "source-audit.md"},
+  "audits": {"source": "source-audit.md", "atomicity": "source-audit.md", "dependencies": "dependencies.json"},
   "discrepancies": [],
   "classifications": [],
   "limitations": ["Two clients; crash recovery not modeled"],
@@ -210,6 +212,60 @@ observed variables where appropriate. General partial-order trace search, arbitr
 internal-step closure, and automatic model-to-code scheduling are not implemented.
 Where APIs support schedules, translate actual TLC JSON counterexamples to tests;
 `tests/e2e.py` demonstrates that path and retains the resulting schedule.
+
+## Dependency audit
+
+Every discovery or diagnosis run reviews the relevant caller/callee contracts,
+including reuse of an accepted model. Add `audits.dependencies` to an existing
+version 1 manifest and rerun its checks. The audit is fingerprinted with the source
+and model. Each row links to entries in `source.files` and `required_actions`.
+
+```json
+{"scope":"Reservation ownership across timeout and reuse","contracts":[
+  {"caller":"release", "callee":"timer.cancel", "requires":"Caller owns the old lease",
+   "provides":"Cancellation may leave an enqueued callback pending",
+   "enforcement":"timer.py:42 checks the queue state. ledger.py:81 clears by slot id.",
+   "sources":["ledger.py","timer.py"], "actions":["Release","DeliverTimeout"]}
+]}
+```
+
+For a genuinely self-contained scope, supply `"contracts":[]` and a
+`no_boundaries` explanation of the callers and consumers examined. Source review
+establishes the meaning of each row and the coverage of the audit.
+
+## Incident search
+
+Write a case module beside the primary model and extend its transitions. For a
+state symptom alone, enable `INVARIANT NoIncidentMatch` defined as the negation
+of that symptom. For partial evidence, copy [IncidentSearch.tla](../templates/IncidentSearch.tla)
+beside the model and instantiate it as in [ReservationIncident.tla](../tests/fixtures/reservation/ReservationIncident.tla).
+List the observed facts including the symptom, the facts visible in each state,
+and any evidenced strict predecessor relations. Independent facts may coincide
+or arrive in either order. Use event identities when matching distinct occurrences.
+The monitor remembers earlier facts as ordinary unobserved system steps run.
+Use a dedicated `PROPERTY NoIncidentMatch` with the original justified fairness
+and a reviewed temporal formula for a genuine liveness symptom.
+
+Register the wrapper, config and case evidence in the normal manifest. Input files
+such as the incident note and relevant log extracts belong in `inputs`. Example check:
+
+```json
+{"id":"slot-loss","kind":"incident","mode":"incident","spec":"ReservationIncident.tla",
+ "config":"Queued.cfg","expect":"searched"}
+```
+
+```sh
+scripts/check-incident.sh .fv/ledger/manifest.json slot-loss .fv/ledger/evidence/case-1
+```
+
+The command prints a short JSON verdict and a path to the case snapshot and logs.
+It fingerprints the manifest, project inputs and selected check. Other checks
+keep their own trace and configuration dependencies.
+Exit 0 means a model witness matched. Exit 1 means the search completed without
+a match within the declared bounds. Exit 2 means incomplete or invalid evidence.
+A full suite accepts either completed search outcome for `expect: searched`.
+Only independent implementation traces count toward trace conformance. Review
+the witness and incident-specific evidence before attributing a cause.
 
 ## Repair evidence
 
