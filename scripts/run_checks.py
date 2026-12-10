@@ -8,7 +8,7 @@ from common import digest, execute, read_manifest, run_cli, write_json
 from evidence import dependency_errors, snapshot
 from accept_spec import acceptance_errors
 from check_traces import check_trace
-from run_tlc import run_tlc
+from run_tlc import DEFAULT_TLC_TIMEOUT, run_tlc
 
 EXPECT = {'pass': 'PROPERTY_PASS', 'violation': 'PROPERTY_VIOLATION',
           'reached': 'WITNESSES_REACHED', 'accepted': 'CONFORMANT_OBSERVED',
@@ -32,20 +32,22 @@ def meets_expectation(check, result):
 
 def run_check(check, base, source, out, source_revision):
     out.mkdir(parents=True, exist_ok=True)
-    if check.get('timeout', 60) <= 0:
+    mode = check['mode']
+    if mode == 'trace':
+        return check_trace(check, base, out, source_revision)
+    timeout = check.get('timeout', 60 if mode == 'command' else DEFAULT_TLC_TIMEOUT)
+    if timeout <= 0:
         raise ValueError('Check timeout must be positive')
-    if check['mode'] == 'command':
+    if mode == 'command':
         command = check['command']
         if not isinstance(command, list) or not command:
             raise ValueError('Command must be a nonempty argument array')
-        rc, expired = execute(command, source, check.get('timeout', 60), out / 'command.log')
+        rc, expired = execute(command, source, timeout, out / 'command.log')
         return dict(status='COMMAND_PASS' if rc == 0 and not expired else 'INCOMPLETE',
                     exit_code=0 if rc == 0 and not expired else 2, process_exit=rc,
                     timeout=expired, command=command, log=str(out / 'command.log'))
-    if check['mode'] == 'trace':
-        return check_trace(check, base, out, source_revision)
-    return run_tlc(base / check['spec'], base / check['config'], check['mode'], out,
-                   check.get('timeout', 60), check.get('properties', []),
+    return run_tlc(base / check['spec'], base / check['config'], mode, out,
+                   timeout, check.get('properties', []),
                    depth=check.get('depth', 100), samples=check.get('samples', 100))
 
 

@@ -1,15 +1,15 @@
 ---
 name: dependency-analysis
-description: Trace a property or symptom through caller and callee contracts and bind the relevant behavior to the primary TLA+ model.
+description: Trace a verification property through caller and callee contracts and bind the relevant behavior to the primary TLA+ model.
 user-invocable: false
 disable-model-invocation: true
 ---
 
 # Analyze caller and callee contracts
 
-Start from the property in discovery or the observed symptom in diagnosis. Follow
-callers, callees, callbacks, queues and all writers of relevant state. Look for both
-ways the outcome could arise and guards or recovery paths that could prevent it.
+Start from the property being verified. Follow callers, callees, callbacks, queues
+and all writers of relevant state. Look for both ways the outcome could arise and
+guards or recovery paths that could prevent it.
 
 For each material boundary, record what the callee requires, what the caller relies
 on it to provide, and where this revision enforces or violates each obligation.

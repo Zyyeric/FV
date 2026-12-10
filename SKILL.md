@@ -37,12 +37,15 @@ requirements and one primary `<project>.tla` for the formal specification. Check
 wrappers and isolated candidate snapshots are allowed; competing maintained models
 are not. Inline source annotations normally suffice; do not require mapping.md.
 
-Review [caller/callee dependencies](./skills/dependency-analysis/SKILL.md) for the
-current property or symptom on every run, including reuse of a converged model.
+Review caller/callee contracts on every run, including reuse of a converged model.
+Use [dependency analysis](./skills/dependency-analysis/SKILL.md) for a verification
+property and [causal dependency analysis](./skills/causal-dependency-analysis/SKILL.md)
+for an incident.
 
-Advance only on the workflow's acceptance conditions. Persist stage and evidence
-after each gate. On interruption read the manifest and raw results, compare source
-and artifact versions with `check_convergence.py`, and resume at the earliest invalid stage.
+Advance on the selected workflow's acceptance conditions. Persist the stage and
+evidence after each gate. For diagnosis, track stage handoffs in the case report
+and use the case search's input snapshot and raw results. Validate model convergence
+evidence with `check_convergence.py`. Resume at the earliest affected stage.
 Use [templates/report.md](./templates/report.md) for the final verification report.
 Absent evidence is not a pass. Requirement changes in the user-intent workflow
 return to user review.

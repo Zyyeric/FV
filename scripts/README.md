@@ -132,8 +132,12 @@ required_scenarios. Create all declared checks before running the gate. `accept_
 adds `accepted.spec_sha256`, per-property `{file, sha256}`, and review
 `{path, sha256, by}`. The evidence review file must exist before acceptance.
 
-Each check may set `timeout` (seconds; default 60). Simulation also takes `depth`
-and `samples`. Add hunt checks using kind `hunt` with mode `check` or `simulate`.
+TLC checks default to 15 minutes each. Set `"timeout": 3600` on a manifest
+check for a one-hour run, or pass `--timeout 3600` to `run_tlc.py`.
+TLC results record the effective limit in `timeout_seconds` and whether it
+expired in `timeout`. Manifest command checks default to 60 seconds.
+Simulation also takes `depth` and `samples`. Add hunt checks using kind
+`hunt` with mode `check` or `simulate`.
 For exact liveness-violation attribution, enable one temporal property per config;
 TLC may not name which one failed when several are enabled.
 Expected outcomes are pass, violation, reached, accepted, rejected, no_violation,

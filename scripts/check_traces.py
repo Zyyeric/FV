@@ -8,7 +8,7 @@ import shutil
 import sys
 from common import digest, read_json, read_manifest, run_cli, write_json
 from evidence import snapshot
-from run_tlc import cfg_sections, run_tlc
+from run_tlc import DEFAULT_TLC_TIMEOUT, cfg_sections, run_tlc
 
 IDENT = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 
@@ -83,7 +83,8 @@ TraceNotFullyMatched == fvCursor < Len(Events)
 
 
 def check_trace(check, base, out, source_revision):
-    if check.get('timeout', 60) <= 0:
+    timeout = check.get('timeout', DEFAULT_TLC_TIMEOUT)
+    if timeout <= 0:
         raise ValueError('Check timeout must be positive')
     trace = base / check['trace']
     if check['kind'] == 'trace':
@@ -92,7 +93,7 @@ def check_trace(check, base, out, source_revision):
             raise ValueError('Trace provenance is stale or incomplete; recollect from real code')
     spec, config, actions = prepare_trace(base / check['spec'], base / check['config'],
                                           trace, base / check['mapping'], out)
-    result = run_tlc(spec, config, 'trace', out, check.get('timeout', 60), trace=trace)
+    result = run_tlc(spec, config, 'trace', out, timeout, trace=trace)
     result['observed_actions'] = actions if result['status'] == 'CONFORMANT_OBSERVED' else []
     return result
 

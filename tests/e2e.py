@@ -5,6 +5,7 @@ import difflib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -17,6 +18,21 @@ RESERVATION = REPO / 'tests/fixtures/reservation'
 
 def save(path, data):
     path.write_text(json.dumps(data, indent=2) + '\n')
+
+
+def check_diagnosis_stages():
+    workflow = REPO / 'workflows/diagnose.md'
+    expected = ['evidence-collection', 'failure-formalization', 'causal-dependency-analysis', 'formal-modeling',
+                'evidence-constrained-model-checking', 'diagnosis-refinement', 'root-cause-analysis']
+    steps = re.findall(r'^\d+\.\s+(.+)$', workflow.read_text(), re.MULTILINE)
+    assert len(steps) == len(expected), f'Expected seven diagnosis stages, found {len(steps)}'
+    for step, name in zip(steps, expected):
+        links = re.findall(r'\]\(([^)]+/SKILL\.md)\)', step)
+        assert links == [f'../skills/{name}/SKILL.md'], (name, step)
+        header = (workflow.parent / links[0]).read_text().split('---', 2)[1].splitlines()
+        assert {f'name: {name}', 'user-invocable: false', 'disable-model-invocation: true'} <= set(header), name
+    discovery = (workflow.parent / 'agent-driven.md').read_text()
+    assert '../skills/dependency-analysis/SKILL.md' in discovery, 'Discovery needs its property-driven dependency analysis'
 
 
 def main():
@@ -61,7 +77,8 @@ def main():
         dict(id='normal', kind='trace', mode='trace', spec='Counter.tla', config='TraceConstants.cfg', mapping='mapping.json', trace='normal.ndjson', provenance='normal.provenance.json', scenario='normal', expect='accepted'),
         dict(id='corrupt', kind='negative-trace', mode='trace', spec='Counter.tla', config='TraceConstants.cfg', mapping='mapping.json', trace='corrupt.ndjson', expect='rejected')])
     save(manifest_path, manifest)
-    checks = []
+    check_diagnosis_stages()
+    checks = [dict(name='diagnosis-stage-skills', status='PASS')]
 
     def cli(label, script, *arguments, expected=0, scripts=SCRIPTS):
         program = [str(scripts / script)] if script.endswith('.sh') else [sys.executable, str(scripts / script)]
@@ -132,7 +149,8 @@ def main():
     refused = cli('preserve-existing-evidence', 'run_checks.py', manifest_path, '--out', out / 'converged', expected=2)
     assert refused['status'] == 'INCOMPLETE', refused
     assert evidence == {p: p.read_bytes() for p in (out / 'converged').rglob('*') if p.is_file()}
-    cli('standalone-trace', 'check_traces.py', manifest_path, 'normal', '--out', out / 'standalone-trace')
+    trace_run = cli('standalone-trace', 'check_traces.py', manifest_path, 'normal', '--out', out / 'standalone-trace')
+    assert trace_run['timeout_seconds'] == 900
     cli('standalone-corrupt-trace', 'check_traces.py', manifest_path, 'corrupt', '--out', out / 'standalone-corrupt-trace', expected=1)
     cli('fresh-convergence', 'check_convergence.py', manifest_path, '--out', out / 'fresh-convergence')
     report = json.loads(good_results.read_text())
@@ -357,6 +375,7 @@ def main():
     paired = out / 'contract-controls'
     cli('contract-controls', 'run_checks.py', case_manifest, '--out', paired)
     results = {r['id']: r for r in json.loads((paired / 'results.json').read_text())['results']}
+    assert all(r['timeout_seconds'] == 900 for r in results.values())
     assert results['hunt-queued']['violated'] == ['KeepsB'] and results['hunt-drained']['status'] == 'PROPERTY_PASS'
     assert results['queued']['status'] == 'INCIDENT_MATCH' and results['drained']['status'] == 'NO_MATCH_WITHIN_BOUNDS'
     verdict = cli('incident-is-not-conformance', 'check_convergence.py', case_manifest, '--results', paired / 'results.json', expected=1)
@@ -370,12 +389,22 @@ def main():
     assert [r['id'] for r in json.loads((selected / 'results.json').read_text())['results']] == ['drained']
     unordered = cli('unordered-observations', 'run_tlc.py', '--mode', 'incident', '--spec', case / 'ReservationIncident.tla',
                     '--config', case / 'Unordered.cfg', '--out', out / 'unordered')
-    assert unordered['status'] == 'INCIDENT_MATCH'
+    assert unordered['status'] == 'INCIDENT_MATCH' and unordered['timeout_seconds'] == 900
     cli('preserve-incident-run', 'check-incident.sh', case_manifest, 'drained', selected, expected=2)
     cli('incident-requires-its-property', 'run_tlc.py', '--mode', 'incident', '--spec', case / 'ReservationIncident.tla',
         '--config', case / 'HuntQueued.cfg', '--out', out / 'wrong-incident-property', expected=2)
-    cli('incident-timeout', 'run_tlc.py', '--mode', 'incident', '--spec', case / 'ReservationIncident.tla',
-        '--config', case / 'Queued.cfg', '--timeout', '0.001', '--out', out / 'incident-timeout', expected=2)
+    expired = cli('incident-timeout', 'run_tlc.py', '--mode', 'incident', '--spec', case / 'ReservationIncident.tla',
+                  '--config', case / 'Queued.cfg', '--timeout', '0.001', '--out', out / 'incident-timeout', expected=2)
+    assert expired['status'] == 'INCOMPLETE' and expired['timeout'] and expired['timeout_seconds'] == 0.001
+    limited = json.loads(case_manifest.read_text())
+    queued_check = next(check for check in limited['checks'] if check['id'] == 'queued')
+    queued_check['timeout'] = 0.001
+    limited_manifest = case / 'short-run.json'
+    save(limited_manifest, limited)
+    limited_out = out / 'manifest-timeout'
+    cli('manifest-timeout', 'check-incident.sh', limited_manifest, 'queued', limited_out, expected=2)
+    expired = json.loads((limited_out / 'queued/result.json').read_text())
+    assert expired['status'] == 'INCOMPLETE' and expired['timeout'] and expired['timeout_seconds'] == 0.001
     audit = case / 'dependencies.json'
     review = json.loads(audit.read_text())
     review['contracts'][0]['actions'] = ['UnmodeledCallback']
