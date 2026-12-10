@@ -94,9 +94,10 @@ artifacts belong in the target repository.
 
 ## Artifacts and assurance
 
-Discovery and diagnosis both require [dependency analysis](skills/dependency-analysis/SKILL.md)
-on each run. Map caller and callee obligations, actual enforcement, and relevant
-shared state to the primary TLA+ model. Keep reusable behavior in that model.
+Discovery traces each property across components with [dependency analysis](skills/dependency-analysis/SKILL.md).
+Diagnosis works backward from the symptom with [causal dependency analysis](skills/causal-dependency-analysis/SKILL.md).
+Both review caller and callee obligations, their enforcement and relevant
+shared state on each run. Map those behaviors to the reusable primary TLA+ model.
 Case-specific `.tla` wrappers and `.cfg` files describe the scenario, observations
 and bounds. A cancellation contract that allows a queued callback to run after
 slot reuse can produce a different verdict from one that drains it.

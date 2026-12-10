@@ -21,7 +21,7 @@ Agent-driven: faithfully represent relevant code, including defects. User-intent
 represent the approved behavior first, implement software next, then add source
 references and establish conformance. Do not create a second competing model.
 
-For existing code and diagnosis, use the [dependency audit](../dependency-analysis/SKILL.md)
+For existing code and diagnosis, use the [contract audit](../../scripts/README.md#dependency-audit)
 to choose the primary model's boundary. Retain the caller and callee behavior needed
 by each selected property or symptom. Reuse checked behavior across scenario wrappers.
 

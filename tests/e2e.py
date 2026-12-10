@@ -22,7 +22,7 @@ def save(path, data):
 
 def check_diagnosis_stages():
     workflow = REPO / 'workflows/diagnose.md'
-    expected = ['evidence-collection', 'failure-formalization', 'dependency-analysis', 'formal-modeling',
+    expected = ['evidence-collection', 'failure-formalization', 'causal-dependency-analysis', 'formal-modeling',
                 'evidence-constrained-model-checking', 'diagnosis-refinement', 'root-cause-analysis']
     steps = re.findall(r'^\d+\.\s+(.+)$', workflow.read_text(), re.MULTILINE)
     assert len(steps) == len(expected), f'Expected seven diagnosis stages, found {len(steps)}'
@@ -31,6 +31,8 @@ def check_diagnosis_stages():
         assert links == [f'../skills/{name}/SKILL.md'], (name, step)
         header = (workflow.parent / links[0]).read_text().split('---', 2)[1].splitlines()
         assert {f'name: {name}', 'user-invocable: false', 'disable-model-invocation: true'} <= set(header), name
+    discovery = (workflow.parent / 'agent-driven.md').read_text()
+    assert '../skills/dependency-analysis/SKILL.md' in discovery, 'Discovery needs its property-driven dependency analysis'
 
 
 def main():
