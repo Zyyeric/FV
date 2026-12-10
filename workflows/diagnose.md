@@ -1,35 +1,17 @@
 # Diagnose an observed failure
 
-Invoke `/fv diagnose: <observed symptom>` with the relevant source. Logs, metrics,
-stack traces and prior FV artifacts are optional. A description alone can start a case.
+Invoke `/fv diagnose: <observed symptom>`. A failure description alone can start
+a case. Run these skills in order, reading each file when entering its stage.
 
-1. **Record the incident.** Capture the affected revision and configuration when
-   known. In a short case note record the symptom, confirmed observations with
-   provenance, inferences, and unknowns. Formalize the symptom as an observable
-   state, event history or temporal property. A finite wait establishes an elapsed
-   delay. A claim of indefinite waiting needs justified progress assumptions.
-2. **Run [dependency-analysis](../skills/dependency-analysis/SKILL.md).** Work backward
-   from the symptom to possible causes and then forward through caller/callee guards
-   and recovery. Keep competing mechanisms open. Recheck the audit for this case
-   even if the model and source revision already have convergence evidence.
-3. **Prepare the reference model.** Follow [formal-modeling](../skills/formal-modeling/SKILL.md).
-   Reuse or extend the primary model and validate it with independent implementation
-   traces and [convergence](../skills/model-convergence/SKILL.md) where available.
-   Use workflow `diagnose` for a new project. When reusing an approved project, keep
-   its workflow, approval and baseline. Use fresh case artifacts and declare the case
-   note and underlying evidence in `inputs`. Record missing fidelity evidence.
-4. **Search the observed failure.** Write a TLA+ checking wrapper over the primary
-   model and a case-specific TLC config. Encode only supported ordering and observed
-   fields. Allow ordinary unobserved model steps. Register an incident check and run
-   [check-incident.sh](../scripts/check-incident.sh) as described in the
-   [case example](../scripts/README.md#incident-search). Inspect the witness and test
-   other plausible mechanisms. For a bounded miss, review the observations, model
-   boundary, bounds and assumptions. A timeout leaves the search incomplete.
-5. **Report attribution.** For each materially different mechanism record the
-   supporting and conflicting observations, model witness, implementation evidence
-   and assumptions. Classify it as a confirmed incident cause, reproduced possible
-   cause, feasible candidate, unresolved candidate or ruled out by specific evidence.
-   Reproduction through normal code establishes feasibility. Incident attribution
-   requires evidence tying that mechanism to the actual event. If several explanations
-   fit, identify the next observation that would distinguish them. Close with the
-   search limits. Repair is a separate user decision.
+1. [Evidence collection](../skills/evidence-collection/SKILL.md) records observations, sources, inferences and unknowns.
+2. [Failure formalization](../skills/failure-formalization/SKILL.md) defines the observable failure predicate or temporal property.
+3. [Causal dependency analysis](../skills/dependency-analysis/SKILL.md) identifies candidate mechanisms, caller/callee contracts and initial modeling scope.
+4. [Reference model construction and adaptation](../skills/formal-modeling/SKILL.md) builds or reuses the source-backed model and checks trace conformance.
+5. [Evidence-constrained model checking](../skills/evidence-constrained-model-checking/SKILL.md) searches for executions that exhibit the failure and fit the observations.
+6. [Iterative search and refinement](../skills/diagnosis-refinement/SKILL.md) investigates witnesses, revisits earlier stages and compares alternative mechanisms.
+7. [Root cause analysis](../skills/root-cause-analysis/SKILL.md) classifies each mechanism by the evidence tying it to the actual incident.
+
+Keep the evidence and formal objective in a short case note under `.fv/<project>/`.
+Declare the note and evidence used by the search in `manifest.inputs`. Track the
+current stage, run results and conclusions in the case report, outside those inputs.
+On resume, start at the earliest stage affected by new evidence or changed code.

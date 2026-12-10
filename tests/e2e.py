@@ -5,6 +5,7 @@ import difflib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -17,6 +18,19 @@ RESERVATION = REPO / 'tests/fixtures/reservation'
 
 def save(path, data):
     path.write_text(json.dumps(data, indent=2) + '\n')
+
+
+def check_diagnosis_stages():
+    workflow = REPO / 'workflows/diagnose.md'
+    expected = ['evidence-collection', 'failure-formalization', 'dependency-analysis', 'formal-modeling',
+                'evidence-constrained-model-checking', 'diagnosis-refinement', 'root-cause-analysis']
+    steps = re.findall(r'^\d+\.\s+(.+)$', workflow.read_text(), re.MULTILINE)
+    assert len(steps) == len(expected), f'Expected seven diagnosis stages, found {len(steps)}'
+    for step, name in zip(steps, expected):
+        links = re.findall(r'\]\(([^)]+/SKILL\.md)\)', step)
+        assert links == [f'../skills/{name}/SKILL.md'], (name, step)
+        header = (workflow.parent / links[0]).read_text().split('---', 2)[1].splitlines()
+        assert {f'name: {name}', 'user-invocable: false', 'disable-model-invocation: true'} <= set(header), name
 
 
 def main():
@@ -61,7 +75,8 @@ def main():
         dict(id='normal', kind='trace', mode='trace', spec='Counter.tla', config='TraceConstants.cfg', mapping='mapping.json', trace='normal.ndjson', provenance='normal.provenance.json', scenario='normal', expect='accepted'),
         dict(id='corrupt', kind='negative-trace', mode='trace', spec='Counter.tla', config='TraceConstants.cfg', mapping='mapping.json', trace='corrupt.ndjson', expect='rejected')])
     save(manifest_path, manifest)
-    checks = []
+    check_diagnosis_stages()
+    checks = [dict(name='diagnosis-stage-skills', status='PASS')]
 
     def cli(label, script, *arguments, expected=0, scripts=SCRIPTS):
         program = [str(scripts / script)] if script.endswith('.sh') else [sys.executable, str(scripts / script)]

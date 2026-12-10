@@ -4,9 +4,8 @@ FV is a manually invoked Claude Code skill that helps a coding agent turn requir
 
 **spec.md → primary TLA+ model → model convergence → bug hunting → bug solving → reusable regression verification.**
 
-Each verification responsibility has a dedicated script; executable skills link directly to
-the script they use. The host agent analyzes and writes code. FV supplies reusable skills, three workflows,
-and deterministic terminal tools.
+The host agent analyzes the target and runs the skills in the selected workflow.
+Skills that need a deterministic check link to the corresponding terminal command.
 
 ## Workflows
 
@@ -16,9 +15,10 @@ and deterministic terminal tools.
 - **[User-intent-driven](workflows/user-intent-driven.md):** elicit spec.md, iterate
   with the user until explicit approval, formalize intended behavior, implement it,
   establish conformance, and use the same downstream convergence/hunt/repair tools.
-- **[Failure diagnosis](workflows/diagnose.md)** starts with an observed symptom,
-  searches the implementation model for matching executions, and reports what the
-  incident evidence establishes about each possible cause.
+- **[Failure diagnosis](workflows/diagnose.md)** runs seven internal skills on
+  demand. They collect incident evidence, formalize the symptom, trace causal
+  dependencies, build or adapt the reference model, search under the evidence,
+  refine candidate explanations, and assess root cause.
 
 `/fv` honors an explicit workflow selection. A request to explain an observed
 incident selects diagnosis. Existing-code verification selects agent-driven and

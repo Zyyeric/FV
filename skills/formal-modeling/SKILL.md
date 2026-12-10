@@ -25,6 +25,15 @@ For existing code and diagnosis, use the [dependency audit](../dependency-analys
 to choose the primary model's boundary. Retain the caller and callee behavior needed
 by each selected property or symptom. Reuse checked behavior across scenario wrappers.
 
+For diagnosis, compare the existing reference model with the incident revision,
+configuration and candidate paths from causal analysis. Reuse it where it fits,
+adapt missing behavior, or construct a primary model when none exists. Choose
+granularity per component. Preserve visible caller/callee effects, asynchronous
+handoffs, failure handling and interleavings that can change the symptom. Bind
+the case objective and audited contract actions to the resulting model. Use
+`workflow: diagnose` for a new project. A reused user-intent project retains its
+workflow, approval and baseline.
+
 Annotate significant actions, guards and updates inline, for example:
 ```tla
 \* Source: src/ledger.py:142-161
@@ -52,3 +61,10 @@ Acceptance: SANY passes, source references are present wherever corresponding co
 exists, properties have justified requirements and frozen definitions, and bounds
 and assumptions are explicit. Report unrepresentable requirements and resolve the
 discrepancy instead of claiming they were checked.
+
+**Diagnosis handoff.** Validate the affected behavior against independent
+implementation traces using the [conformance checks](../model-convergence/SKILL.md).
+Investigate mismatches and rerun affected checks after adapting the model. Pass
+the reference revision, contract audit, conformance evidence and coverage limits
+to the search. If real traces are unavailable, label the search model-only and
+record the missing fidelity evidence.

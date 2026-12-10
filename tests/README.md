@@ -43,3 +43,5 @@ The [reservation fixture](fixtures/reservation) exercises both discovery and
 diagnosis on one allocator, two cancellation contracts and a sparse incident
 history. The suite compares the TLC witness to the real allocator and checks the
 bounded miss, invalid targets, timeout and missing contract coverage.
+It also checks that the diagnosis workflow links to seven distinct internal
+skills in the prescribed order.
