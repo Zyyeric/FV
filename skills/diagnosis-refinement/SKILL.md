@@ -24,8 +24,10 @@ and their contract audit. Retain the original witness, bounds and evidence.
   as a hypothesis and keep the original case available.
 - **Bounded miss or incomplete run.** Scope a completed miss to the model and
   its checked bounds. If a bound excluded a candidate path, check that path
-  with justified bounds. A manifest `timeout` defaults to 60 seconds per TLC check.
-  On timeout the check is `INCOMPLETE`. Diagnose and retry recoverable failures.
+  with justified bounds. A timed-out check is `INCOMPLETE`. Inspect the TLC log.
+  If exploration was progressing, retry the same model and bounds in a fresh
+  output directory with a longer `timeout` when any user-set limits allow it.
+  Diagnose tool or input errors before retrying.
   Revisit collection when new evidence changes an observation and formalization
   when it changes the meaning of the symptom. Preserve the evidence for each run.
 

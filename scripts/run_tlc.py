@@ -7,6 +7,8 @@ import re
 import sys
 from common import digest, execute, java_command, run_cli, write_json
 
+DEFAULT_TLC_TIMEOUT = 15 * 60
+
 ERROR = re.compile(r"Semantic errors|Fatal errors|Parsing or semantic analysis failed|"
                    r"Parse Error|Could not parse|Unknown operator|Error: (?!Invariant |"
                    r"Temporal propert|Action property |Deadlock reached|The behavior up to|"
@@ -41,7 +43,7 @@ def enabled_properties(config):
     return set(sum((sections.get(k, []) for k in ('INVARIANT', 'INVARIANTS', 'PROPERTY', 'PROPERTIES')), []))
 
 
-def run_tlc(spec, config, mode, out, timeout=60, required=(), trace=None, depth=100, samples=100):
+def run_tlc(spec, config, mode, out, timeout=DEFAULT_TLC_TIMEOUT, required=(), trace=None, depth=100, samples=100):
     """Check for violations before TLC's success message."""
     out.mkdir(parents=True, exist_ok=True)
     if (out / 'tlc.log').exists():
@@ -88,7 +90,7 @@ def run_tlc(spec, config, mode, out, timeout=60, required=(), trace=None, depth=
     for name, distinct, total in re.findall(r'^<([\w]+)(?:\([^\n]*?\))? line \d+,[^\n]*>: (\d+):(\d+)\s*$', text, re.M):
         coverage[name] = coverage.get(name, 0) + int(total)
     result = dict(status='INCOMPLETE', exit_code=2, mode=mode, process_exit=rc,
-                  timeout=expired, command=command, tool_hashes=tool_hashes,
+                  timeout=expired, timeout_seconds=timeout, command=command, tool_hashes=tool_hashes,
                   log=str(out / 'tlc.log'), violated=violated, enabled_properties=sorted(enabled),
                   coverage=coverage, exhaustive=False)
     if expired or ERROR.search(text) or not finished:
@@ -143,7 +145,8 @@ if __name__ == '__main__':
     parser.add_argument('--spec', type=Path, required=True)
     parser.add_argument('--config', type=Path, required=True)
     parser.add_argument('--out', type=Path, required=True)
-    parser.add_argument('--timeout', type=float, default=60)
+    parser.add_argument('--timeout', type=float, default=DEFAULT_TLC_TIMEOUT,
+                        help='Wall-clock limit in seconds (default: %(default)s)')
     parser.add_argument('--mode', choices=['check', 'witness', 'simulate', 'trace', 'incident'], default='check')
     parser.add_argument('--require-property', action='append', default=[])
     parser.add_argument('--trace', type=Path)

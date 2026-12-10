@@ -19,6 +19,8 @@ For a temporal objective, preserve the model's justified fairness assumptions.
 
 Enable only `NoIncidentMatch` and define it so a violation witnesses the full conjunction.
 Register the check with `kind: incident`, `mode: incident` and `expect: searched`.
+Use the check's `timeout` field for searches that need longer than the
+15-minute TLC default. Earlier runs at similar bounds can guide that choice.
 Run the [case command](../../scripts/README.md#incident-search) from the FV checkout.
 
 ```sh
