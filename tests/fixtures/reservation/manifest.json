@@ -1,0 +1,12 @@
+{
+  "version": 1, "project": "reservation", "workflow": "diagnose", "stage": "incident-search",
+  "model": "Reservation.tla", "source": {"root": "../..", "files": ["reservation.py"]},
+  "inputs": ["spec.md"], "required_actions": ["QueueA", "ReleaseA", "GrantB", "DeliverA"],
+  "required_scenarios": [], "audits": {"source": "spec.md", "atomicity": "spec.md", "dependencies": "dependencies.json"},
+  "checks": [
+    {"id": "hunt-queued", "kind": "hunt", "mode": "check", "spec": "Reservation.tla", "config": "HuntQueued.cfg", "properties": ["KeepsB"], "expect": "violation", "violates": "KeepsB"},
+    {"id": "hunt-drained", "kind": "hunt", "mode": "check", "spec": "Reservation.tla", "config": "HuntDrained.cfg", "properties": ["KeepsB"], "expect": "pass"},
+    {"id": "queued", "kind": "incident", "mode": "incident", "spec": "ReservationIncident.tla", "config": "Queued.cfg", "expect": "searched"},
+    {"id": "drained", "kind": "incident", "mode": "incident", "spec": "ReservationIncident.tla", "config": "Drained.cfg", "expect": "searched"}
+  ]
+}

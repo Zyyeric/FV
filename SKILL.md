@@ -1,8 +1,8 @@
 ---
 name: fv
-description: Route FV specification-driven development for existing code or user-described software, then execute shared TLA+/TLC verification and regression packaging.
+description: Verify existing code, develop approved behavior, or diagnose an observed failure with TLA+ and TLC.
 disable-model-invocation: true
-argument-hint: "[agent-driven | user-intent-driven]: task"
+argument-hint: "[agent-driven | user-intent-driven | diagnose]: task"
 ---
 
 # /fv
@@ -18,7 +18,9 @@ to download the TLA+ tools; follow its runtime installation guidance if blocked.
 
 Primary verification script: [check_convergence.py](./scripts/check_convergence.py). Validate recorded evidence before resuming a verification stage.
 
-Honor an explicitly selected workflow. Otherwise, an existing codebase/subsystem
+Honor an explicitly selected workflow. Use [failure diagnosis](./workflows/diagnose.md)
+when the user invokes `/fv diagnose` or explicitly asks FV to explain an observed incident.
+Otherwise, an existing codebase/subsystem
 selects [agent-driven](./workflows/agent-driven.md); a request to build desired
 behavior selects [user-intent-driven](./workflows/user-intent-driven.md). For a
 mixed request choose according to whether existing behavior or approved new intent
@@ -34,6 +36,9 @@ hashes, approval evidence, checks and dependencies. Use `spec.md` for the human
 requirements and one primary `<project>.tla` for the formal specification. Checking
 wrappers and isolated candidate snapshots are allowed; competing maintained models
 are not. Inline source annotations normally suffice; do not require mapping.md.
+
+Review [caller/callee dependencies](./skills/dependency-analysis/SKILL.md) for the
+current property or symptom on every run, including reuse of a converged model.
 
 Advance only on the workflow's acceptance conditions. Persist stage and evidence
 after each gate. On interruption read the manifest and raw results, compare source

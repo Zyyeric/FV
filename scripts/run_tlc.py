@@ -46,7 +46,7 @@ def run_tlc(spec, config, mode, out, timeout=60, required=(), trace=None, depth=
     out.mkdir(parents=True, exist_ok=True)
     if (out / 'tlc.log').exists():
         raise ValueError('Use a fresh output directory to preserve evidence')
-    if mode not in ('check', 'witness', 'simulate', 'trace') or depth <= 0 or samples <= 0:
+    if mode not in ('check', 'witness', 'simulate', 'trace', 'incident') or depth <= 0 or samples <= 0:
         raise ValueError('Use a supported mode and positive simulation depth/sample count')
     enabled = enabled_properties(config)
     missing = set(required) - enabled
@@ -57,6 +57,8 @@ def run_tlc(spec, config, mode, out, timeout=60, required=(), trace=None, depth=
         raise ValueError('Witness mode requires enabled Witness_* invariants')
     if mode == 'trace' and enabled != {'TraceNotFullyMatched'}:
         raise ValueError('Trace mode checks only TraceNotFullyMatched; check correctness separately')
+    if mode == 'incident' and enabled != {'NoIncidentMatch'}:
+        raise ValueError('Incident search requires exactly one enabled property: NoIncidentMatch')
     command, tool_hashes = java_command()
     command += ['tlc2.TLC', '-config', str(config), '-workers', '1', '-coverage', '1',
                 '-metadir', str(out / 'states'), '-noGenerateSpecTE']
@@ -64,7 +66,7 @@ def run_tlc(spec, config, mode, out, timeout=60, required=(), trace=None, depth=
         command += ['-continue']
     else:
         command += ['-dumpTrace', 'json', str(out / 'cex.json')]
-    if mode == 'trace':
+    if mode in ('trace', 'incident'):
         command += ['-deadlock']
     if mode == 'simulate':
         command += ['-simulate', f'num={samples}', '-depth', str(depth)]
@@ -95,7 +97,12 @@ def run_tlc(spec, config, mode, out, timeout=60, required=(), trace=None, depth=
     # With -continue some releases return 0 despite violations.
     if rc not in (0, 10, 11, 12, 13):
         return result
-    if mode == 'trace':
+    if mode == 'incident':
+        if violated == ['NoIncidentMatch'] and (out / 'cex.json').is_file():
+            result.update(status='INCIDENT_MATCH', exit_code=0)
+        elif complete and rc == 0 and not violated:
+            result.update(status='NO_MATCH_WITHIN_BOUNDS', exhaustive=True, exit_code=1)
+    elif mode == 'trace':
         if violated == ['TraceNotFullyMatched']:
             result.update(status='CONFORMANT_OBSERVED', exit_code=0)
         elif complete and rc == 0 and not violated:
@@ -118,6 +125,8 @@ def run_tlc(spec, config, mode, out, timeout=60, required=(), trace=None, depth=
         result.update(status='SAMPLED_NO_VIOLATION', exit_code=0)
     if (out / 'cex.json').exists():
         result['counterexample'] = str(out / 'cex.json')
+        if mode == 'incident':
+            result['counterexample_sha256'] = digest(out / 'cex.json')
     return result
 
 
@@ -135,7 +144,7 @@ if __name__ == '__main__':
     parser.add_argument('--config', type=Path, required=True)
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--timeout', type=float, default=60)
-    parser.add_argument('--mode', choices=['check', 'witness', 'simulate', 'trace'], default='check')
+    parser.add_argument('--mode', choices=['check', 'witness', 'simulate', 'trace', 'incident'], default='check')
     parser.add_argument('--require-property', action='append', default=[])
     parser.add_argument('--trace', type=Path)
     parser.add_argument('--depth', type=int, default=100)

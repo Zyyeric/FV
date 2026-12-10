@@ -17,8 +17,8 @@ def read_json(path):
 
 def read_manifest(path):
     manifest = read_json(path)
-    if manifest.get('version') != 1 or manifest.get('workflow') not in ('agent-driven', 'user-intent-driven'):
-        raise ValueError('Manifest requires version 1 and one of the two named workflows')
+    if manifest.get('version') != 1 or manifest.get('workflow') not in ('agent-driven', 'user-intent-driven', 'diagnose'):
+        raise ValueError('Manifest requires version 1 and a supported FV workflow')
     if not manifest['source']['files']:
         raise ValueError('Source scope must contain relevant implementation files')
     return manifest

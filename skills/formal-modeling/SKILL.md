@@ -21,6 +21,10 @@ Agent-driven: faithfully represent relevant code, including defects. User-intent
 represent the approved behavior first, implement software next, then add source
 references and establish conformance. Do not create a second competing model.
 
+For existing code and diagnosis, use the [dependency audit](../dependency-analysis/SKILL.md)
+to choose the primary model's boundary. Retain the caller and callee behavior needed
+by each selected property or symptom. Reuse checked behavior across scenario wrappers.
+
 Annotate significant actions, guards and updates inline, for example:
 ```tla
 \* Source: src/ledger.py:142-161
@@ -40,8 +44,8 @@ constraints, drop faults or coarsen atomicity to eliminate a counterexample.
 
 Create manifest.json using [the CLI schema](../../scripts/README.md). Record source
 and atomicity audits, assumptions and limitations. Freeze spec.md and formal
-property definitions with [accept_spec.py](../../scripts/accept_spec.py), using agent review for agent-driven work
-or existing explicit user approval for user-intent work. Record baseline bounds in
+property definitions with [accept_spec.py](../../scripts/accept_spec.py). Use agent review for agent-driven
+work and new diagnosis projects. User-intent projects retain explicit user approval. Record baseline bounds in
 spec.md so changing them invalidates acceptance. Run `check_syntax.py` and retain its log.
 
 Acceptance: SANY passes, source references are present wherever corresponding code

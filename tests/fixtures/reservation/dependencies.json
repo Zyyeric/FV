@@ -1,0 +1,10 @@
+{
+  "scope": "Can A's queued timeout clear B's reservation after slot reuse?",
+  "contracts": [{
+    "caller": "Reservation.release_a", "callee": "Timer.cancel",
+    "requires": "release_a calls cancel before making A's slot available",
+    "provides": "A draining timer discards its pending callback. A non-draining timer retains it.",
+    "enforcement": "Timer.cancel checks drain_on_cancel. Reservation.expire_slot clears the slot without checking its owner.",
+    "sources": ["reservation.py"], "actions": ["ReleaseA", "DeliverA"]
+  }]
+}
