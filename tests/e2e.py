@@ -275,6 +275,8 @@ def main():
     symptom_only = cli('description-only-liveness', 'run_tlc.py', '--mode', 'incident', '--spec', live,
                        '--config', live_cfg, '--out', out / 'description-only-liveness')
     assert symptom_only['status'] == 'INCIDENT_MATCH' and Path(symptom_only['counterexample']).is_file()
+    loop = symptom_only['first_divergence']
+    assert loop['cycle_to'] <= loop['cycle_from'] and 'state' not in loop
     live.unlink()
     live_cfg.unlink()
     broken = artifacts / 'Broken.tla'
@@ -371,7 +373,20 @@ def main():
             shutil.copy2(item, case / item.name)
     shutil.copy2(REPO / 'templates/IncidentSearch.tla', case)
     case_manifest = case / 'manifest.json'
-    cli('accept-reservation', 'accept_spec.py', case_manifest, '--review', case / 'spec.md', '--by', 'agent', '--property', 'KeepsB')
+    review_note = case / 'scope-review.md'
+    review_note.write_text('TEST FIXTURE ONLY: user approved the reservation scope, controls and ownership contract.\n')
+    cli('diagnosis-requires-user', 'accept_spec.py', case_manifest, '--review', review_note,
+        '--by', 'agent', '--property', 'KeepsB', expected=2)
+    cli('spec-is-not-user-review', 'accept_spec.py', case_manifest, '--review', case / 'spec.md',
+        '--by', 'user', '--property', 'KeepsB', expected=2)
+    cli('accept-reservation', 'accept_spec.py', case_manifest, '--review', review_note, '--by', 'user', '--property', 'KeepsB')
+    reused = json.loads(case_manifest.read_text())
+    reused['workflow'] = 'agent-driven'
+    del reused['accepted']['incident_scopes']
+    reuse_path = case / 'previous-approval.json'
+    save(reuse_path, reused)
+    blocked = cli('reuse-needs-incident-scope', 'check-incident.sh', reuse_path, 'queued', out / 'missing-scope', expected=2)
+    assert 'user approval' in blocked['error']
     paired = out / 'contract-controls'
     cli('contract-controls', 'run_checks.py', case_manifest, '--out', paired)
     results = {r['id']: r for r in json.loads((paired / 'results.json').read_text())['results']}
@@ -382,8 +397,22 @@ def main():
     assert verdict['conformance'] == 'INCOMPLETE'
     states = json.loads(Path(results['queued']['counterexample']).read_text())['counterexample']['state']
     actual = json.loads(subprocess.check_output([sys.executable, source / 'reservation.py']))
-    assert [s['owner'] for _, s in states] == actual == ['A', 'A', 'free', 'B', 'free']
+    assert [s['owner'] for _, s in states] == actual == ['A', 'A', 'free', 'B', 'free', 'free']
+    point = results['queued']['first_divergence']
+    assert (point['previous_state'], point['state']) == (4, 5)
+    assert 'B owns the slot' in point['contracts']['KeepsB']
+    assert states[3][1]['fvContracts']['KeepsB'] and not states[4][1]['fvContracts']['KeepsB']
+    assert not states[4][1]['emptyLookup'] and states[5][1]['emptyLookup']
+    initial_point = results['already-lost']['first_divergence']
+    assert initial_point['previous_state'] is None and initial_point['state'] == 1
+    assert results['already-lost']['diagnosis'] == 'CAUSE_NOT_DIAGNOSED'
     assert json.loads(subprocess.check_output([sys.executable, source / 'reservation.py', '--drain']))[-1] == 'B'
+    localized = cli('breach-before-observation', 'check-incident.sh', case_manifest, 'queued', out / 'localized')
+    assert localized['first_divergence'] == point and localized['status'] == 'CAUSE_NOT_DIAGNOSED'
+    conditional = cli('injected-is-conditional', 'check-incident.sh', case_manifest, 'injected', out / 'conditional')
+    assert conditional['status'] == 'CAUSE_NOT_DIAGNOSED' and conditional['search_status'] == 'INCIDENT_MATCH'
+    assert 'KeepsB' in conditional['first_divergence']['contracts']
+    assert results['queued']['diagnosis'] == results['injected']['diagnosis'] == 'CAUSE_NOT_DIAGNOSED'
     selected = out / 'one-incident'
     assert cli('one-incident', 'check-incident.sh', case_manifest, 'drained', selected, expected=1)['status'] == 'NO_MATCH_WITHIN_BOUNDS'
     assert [r['id'] for r in json.loads((selected / 'results.json').read_text())['results']] == ['drained']
@@ -397,6 +426,8 @@ def main():
                   '--config', case / 'Queued.cfg', '--timeout', '0.001', '--out', out / 'incident-timeout', expected=2)
     assert expired['status'] == 'INCOMPLETE' and expired['timeout'] and expired['timeout_seconds'] == 0.001
     limited = json.loads(case_manifest.read_text())
+    # A packaged manifest can express the same source root relative to a different directory.
+    limited['source']['root'] += '/.'
     queued_check = next(check for check in limited['checks'] if check['id'] == 'queued')
     queued_check['timeout'] = 0.001
     limited_manifest = case / 'short-run.json'
@@ -405,6 +436,11 @@ def main():
     cli('manifest-timeout', 'check-incident.sh', limited_manifest, 'queued', limited_out, expected=2)
     expired = json.loads((limited_out / 'queued/result.json').read_text())
     assert expired['status'] == 'INCOMPLETE' and expired['timeout'] and expired['timeout_seconds'] == 0.001
+    queued_check['state_contracts']['KeepsB'] = 'A different interpretation of the obligation.'
+    save(limited_manifest, limited)
+    changed_scope = cli('changed-contract-needs-review', 'check-incident.sh', limited_manifest, 'queued',
+                        out / 'changed-scope', expected=2)
+    assert 'user approval' in changed_scope['error']
     audit = case / 'dependencies.json'
     review = json.loads(audit.read_text())
     review['contracts'][0]['actions'] = ['UnmodeledCallback']

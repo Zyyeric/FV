@@ -37,6 +37,9 @@ class Reservation:
         assert self.owner == "free"
         self.owner = "B"
 
+    def lookup(self):
+        return self.owner
+
 
 if __name__ == "__main__":
     import argparse
@@ -50,4 +53,5 @@ if __name__ == "__main__":
     for operation in (reservation.queue_a_timeout, reservation.release_a, reservation.grant_b, timer.run_pending):
         operation()
         owners.append(reservation.owner)
+    owners.append(reservation.lookup())
     print(json.dumps(owners))

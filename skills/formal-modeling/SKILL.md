@@ -34,6 +34,13 @@ the case objective and audited contract actions to the resulting model. Use
 `workflow: diagnose` for a new project. A reused user-intent project retains its
 workflow, approval and baseline.
 
+For an incident, include the writers, readers and caller/callee obligations
+that can account for the first incorrect state. Model a real writer, including
+its actual guards, even when it directly writes a bad value. Admit an external
+fault as an incident premise only with independent evidence at that boundary.
+Put hypothetical injections in labeled consequence-only controls. A corrupt
+initial value or an action that assigns the symptom leaves the origin open.
+
 Annotate significant actions, guards and updates inline, for example:
 ```tla
 \* Source: src/ledger.py:142-161
@@ -53,8 +60,12 @@ constraints, drop faults or coarsen atomicity to eliminate a counterexample.
 
 Create manifest.json using [the CLI schema](../../scripts/README.md). Record source
 and atomicity audits, assumptions and limitations. Freeze spec.md and formal
-property definitions with [accept_spec.py](../../scripts/accept_spec.py). Use agent review for agent-driven
-work and new diagnosis projects. User-intent projects retain explicit user approval. Record baseline bounds in
+property definitions with [accept_spec.py](../../scripts/accept_spec.py). Use agent review for discovery.
+For diagnosis, show the user the spec, the candidate origins and contracts,
+the evidence for external faults, and any exclusions. Pause for explicit approval
+before search, including on a reused model. Record the actual response with
+`--by user`. If the scope excludes the suspected origin, expand it or identify
+the work as a consequence-only control. User-intent projects retain explicit user approval. Record baseline bounds in
 spec.md so changing them invalidates acceptance. Run `check_syntax.py` and retain its log.
 
 Acceptance: SANY passes, source references are present wherever corresponding code

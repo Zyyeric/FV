@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import sys
 from common import digest, read_manifest, run_cli, write_json
+from incident import scope_digest
 
 def property_definition(path, name):
     text = Path(path).read_text()
@@ -19,7 +20,7 @@ def property_definition(path, name):
     return hashlib.sha256(text[match.start():match.end() + end.start()].strip().encode()).hexdigest()
 
 
-def acceptance_errors(manifest, base):
+def acceptance_errors(manifest, base, incident_id=None):
     accepted = manifest['accepted']
     errors = []
     if digest(base / 'spec.md') != accepted['spec_sha256']:
@@ -34,6 +35,14 @@ def acceptance_errors(manifest, base):
         errors.append('Missing or changed approval/review evidence')
     if manifest['workflow'] == 'user-intent-driven' and review['by'] != 'user':
         errors.append('User-intent workflow requires recorded explicit user approval')
+    if manifest['workflow'] == 'diagnose' and review['by'] != 'user':
+        errors.append('Diagnosis requires explicit user approval of the causal scope')
+    for check in manifest['checks']:
+        if check['mode'] != 'incident' or (incident_id is not None and check['id'] != incident_id):
+            continue
+        previous = accepted.get('incident_scopes', {}).get(check['id'])
+        if review['by'] != 'user' or previous != scope_digest(manifest, base, check):
+            errors.append(f"Obtain user approval of the current incident scope for {check['id']} and record it with accept_spec.py")
     return errors
 
 
@@ -41,11 +50,17 @@ def accept(path, review, by, properties):
     manifest, base = read_manifest(path), path.parent
     if manifest['workflow'] == 'user-intent-driven' and by != 'user':
         raise ValueError('Record explicit user approval; an agent cannot approve user intent')
+    if manifest['workflow'] == 'diagnose' and by != 'user':
+        raise ValueError('Diagnosis requires explicit user approval of the causal scope')
     if not review.read_text().strip():
         raise ValueError('Review evidence is empty')
     manifest['accepted'] = dict(spec_sha256=digest(base / 'spec.md'),
         review=dict(path=str(review.relative_to(base)), sha256=digest(review), by=by),
         properties={name: dict(file=manifest['model'], sha256=property_definition(base / manifest['model'], name)) for name in properties})
+    cases = [check for check in manifest['checks'] if check['mode'] == 'incident']
+    if cases and by == 'user':
+        manifest['accepted']['incident_scopes'] = {
+            check['id']: scope_digest(manifest, base, check) for check in cases}
     write_json(path, manifest)
     return {'status': 'ACCEPTANCE_RECORDED', 'review': str(review)}
 

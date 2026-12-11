@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import sys
 from common import digest, execute, java_command, run_cli, write_json
+from incident import first_divergence
 
 DEFAULT_TLC_TIMEOUT = 15 * 60
 
@@ -43,7 +44,8 @@ def enabled_properties(config):
     return set(sum((sections.get(k, []) for k in ('INVARIANT', 'INVARIANTS', 'PROPERTY', 'PROPERTIES')), []))
 
 
-def run_tlc(spec, config, mode, out, timeout=DEFAULT_TLC_TIMEOUT, required=(), trace=None, depth=100, samples=100):
+def run_tlc(spec, config, mode, out, timeout=DEFAULT_TLC_TIMEOUT, required=(), trace=None, depth=100, samples=100,
+            state_contracts=None):
     """Check for violations before TLC's success message."""
     out.mkdir(parents=True, exist_ok=True)
     if (out / 'tlc.log').exists():
@@ -101,7 +103,7 @@ def run_tlc(spec, config, mode, out, timeout=DEFAULT_TLC_TIMEOUT, required=(), t
         return result
     if mode == 'incident':
         if violated == ['NoIncidentMatch'] and (out / 'cex.json').is_file():
-            result.update(status='INCIDENT_MATCH', exit_code=0)
+            result.update(status='INCIDENT_MATCH', diagnosis='CAUSE_NOT_DIAGNOSED', exit_code=0)
         elif complete and rc == 0 and not violated:
             result.update(status='NO_MATCH_WITHIN_BOUNDS', exhaustive=True, exit_code=1)
     elif mode == 'trace':
@@ -129,6 +131,9 @@ def run_tlc(spec, config, mode, out, timeout=DEFAULT_TLC_TIMEOUT, required=(), t
         result['counterexample'] = str(out / 'cex.json')
         if mode == 'incident':
             result['counterexample_sha256'] = digest(out / 'cex.json')
+            if result['status'] == 'INCIDENT_MATCH':
+                temporal = bool({'PROPERTY', 'PROPERTIES'} & cfg_sections(config).keys())
+                result['first_divergence'] = first_divergence(out / 'cex.json', state_contracts or {}, temporal)
     return result
 
 

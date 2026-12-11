@@ -10,6 +10,20 @@ disable-model-invocation: true
 Read the last incident verdict, the candidate mechanisms in the case report
 and their contract audit. Retain the original witness, bounds and evidence.
 
+For each match, compare the last satisfying and first violating state for the
+candidate contract. Cite the expected and actual values and the source operation
+that could make this transition from its predecessor. Follow that value or
+effect through subsequent operations to the reported symptom. Test the link
+with a control that removes the proposed mechanism while holding the evidence,
+other permitted behaviors and bounds fixed. A witness can contain an earlier,
+unrelated violation or recover before the symptom. Investigate those separately.
+
+If the bad value was supplied by initialization or an injected fault, preserve
+the downstream findings as conditional. Search with the injection disabled and
+the candidate software paths enabled. If the prefix is missing, seek evidence
+before the first bad observation or expand the model. Keep the cause open until
+an implementation path or an independently observed external event explains it.
+
 - **Spurious witness.** Find the first step that disagrees with a source guard,
   caller/callee contract, atomicity boundary or independent implementation trace.
   Revisit [causal dependency analysis](../causal-dependency-analysis/SKILL.md)

@@ -18,7 +18,11 @@ Skills that need a deterministic check link to the corresponding terminal comman
 - **[Failure diagnosis](workflows/diagnose.md)** runs seven internal skills on
   demand. They collect incident evidence, formalize the symptom, trace causal
   dependencies, build or adapt the reference model, search under the evidence,
-  refine candidate explanations, and assess root cause.
+  refine candidate explanations, and assess root cause. The user approves the
+  causal scope before search. For a safety witness, FV can locate the first
+  violation of a reviewed contract before the symptom appears. The case report
+  explains how the implementation crossed that boundary and how the failure
+  propagated, or records that the cause remains open.
 
 `/fv` honors an explicit workflow selection. A request to explain an observed
 incident selects diagnosis. Existing-code verification selects agent-driven and
