@@ -46,17 +46,19 @@ def run_check(check, base, source, out, source_revision):
         return dict(status='COMMAND_PASS' if rc == 0 and not expired else 'INCOMPLETE',
                     exit_code=0 if rc == 0 and not expired else 2, process_exit=rc,
                     timeout=expired, command=command, log=str(out / 'command.log'))
-    return run_tlc(base / check['spec'], base / check['config'], mode, out,
-                   timeout, check.get('properties', []),
-                   depth=check.get('depth', 100), samples=check.get('samples', 100))
+    return run_tlc(base / check['spec'], base / check['config'], mode, out, timeout, check.get('properties', []),
+                   depth=check.get('depth', 100), samples=check.get('samples', 100),
+                   state_contracts=check.get('state_contracts'))
 
 
 def suite(path, out, incident_id=None):
     manifest, base = read_manifest(path), path.parent
+    if not manifest.get('accepted') and (incident_id is not None or manifest['workflow'] == 'diagnose'):
+        raise ValueError('Obtain user approval of the incident scope and record it with accept_spec.py')
     if (out / 'results.json').exists():
         raise ValueError('Use a fresh suite output directory to preserve evidence')
     before = snapshot(path, incident_id)
-    errors = acceptance_errors(manifest, base) + dependency_errors(manifest, base)
+    errors = acceptance_errors(manifest, base, incident_id) + dependency_errors(manifest, base)
     if errors:
         raise ValueError('; '.join(errors))
     names = [c['id'] for c in manifest['checks']]
@@ -94,7 +96,12 @@ def main(args):
         if not report['unchanged'] or not result['as_expected']:
             return dict(status='INCOMPLETE', exit_code=2, results=str(args.out / 'results.json'),
                         error=result.get('error') or 'Check the raw verdict and input snapshot')
-        return dict(status=result['status'], exit_code=result['exit_code'], results=str(args.out / 'results.json'))
+        verdict = dict(status=result['status'], search_status=result['status'], exit_code=result['exit_code'],
+                       results=str(args.out / 'results.json'))
+        if result['status'] == 'INCIDENT_MATCH':
+            verdict.update(status=result['diagnosis'], first_divergence=result['first_divergence'],
+                           counterexample=result['counterexample'])
+        return verdict
     return dict(status='SUITE_COMPLETE', exit_code=0 if report['all_as_expected'] and report['unchanged'] else 1,
                 results=str(args.out / 'results.json'))
 

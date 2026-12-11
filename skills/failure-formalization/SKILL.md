@@ -12,6 +12,12 @@ Read the evidence note and express the symptom as a predicate on executions,
 its meaning, and the state, ordering or progress needed for a match. Give a
 matching example and a legal example. Leave the mechanism open for causal analysis.
 
+Identify the contract that distinguishes a legal intermediate state from a bad
+one, citing a requirement, API guarantee, or correctness rule. State the expected
+value or ordering and when the obligation takes effect and ends. A queued old
+timer can be legal even when running it against a new owner's grant would violate
+the ownership contract. The first empty lookup may be several steps later.
+
 For example, `F(r) == ~(Admitted(r) ~> Terminal(r))` describes an execution
 where a particular admitted request never reaches a terminal outcome. Define
 which outcomes are terminal for that API and identify the request across events.

@@ -24,7 +24,18 @@ possible cause. An incident record identifying that timer as the operation that
 cleared the new reservation can establish attribution.
 
 **Completion.** In the [case report](../../templates/report.md), give each
-classification and its evidence, the search scope and limits, and the missing
-observation that would distinguish surviving explanations. If the search found
-no matching trace, report the checked revision, bounds, assumptions and any
-unfinished work. An unresolved incident is a valid outcome.
+candidate's governing contract and why it applies, expected and actual state
+at the first breach, the enabling operation, and evidence linking that breach
+to the later symptom. Cite witness states, source guards, implementation replay
+and its control. For pure liveness, give the violated obligation and the
+progress-preventing cycle under the stated fairness.
+
+Use **Confirmed cause** only when incident-specific evidence establishes the
+mechanism. A source-backed witness and ordinary implementation reproduction
+establish a **Reproduced possible cause**. While attribution remains open,
+headline **Cause not diagnosed** and give the status of each candidate. This
+includes an unexplained bad initial state and consequence-only replays.
+For each scoped software path, give the evidence that excludes it or identify
+the open question and the next discriminating
+observation. Include the revision, bounds and any unexamined paths. A bounded
+miss alone cannot exclude a production path.

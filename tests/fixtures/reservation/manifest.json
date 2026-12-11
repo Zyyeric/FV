@@ -6,7 +6,13 @@
   "checks": [
     {"id": "hunt-queued", "kind": "hunt", "mode": "check", "spec": "Reservation.tla", "config": "HuntQueued.cfg", "properties": ["KeepsB"], "expect": "violation", "violates": "KeepsB"},
     {"id": "hunt-drained", "kind": "hunt", "mode": "check", "spec": "Reservation.tla", "config": "HuntDrained.cfg", "properties": ["KeepsB"], "expect": "pass"},
-    {"id": "queued", "kind": "incident", "mode": "incident", "spec": "ReservationIncident.tla", "config": "Queued.cfg", "expect": "searched"},
-    {"id": "drained", "kind": "incident", "mode": "incident", "spec": "ReservationIncident.tla", "config": "Drained.cfg", "expect": "searched"}
+    {"id": "queued", "kind": "incident", "mode": "incident", "spec": "ReservationIncident.tla", "config": "Queued.cfg", "expect": "searched",
+     "state_contracts": {"KeepsB": "B owns the slot after grant throughout this case, which has no release or expiry of B."}},
+    {"id": "drained", "kind": "incident", "mode": "incident", "spec": "ReservationIncident.tla", "config": "Drained.cfg", "expect": "searched",
+     "state_contracts": {"KeepsB": "B owns the slot after grant throughout this case, which has no release or expiry of B."}},
+    {"id": "injected", "kind": "incident", "mode": "incident", "spec": "ConditionalLoss.tla", "config": "Conditional.cfg", "expect": "searched",
+     "state_contracts": {"KeepsB": "B owns the slot after grant throughout this case, which has no release or expiry of B."}},
+    {"id": "already-lost", "kind": "incident", "mode": "incident", "spec": "ConditionalLoss.tla", "config": "InitiallyLost.cfg", "expect": "searched",
+     "state_contracts": {"KeepsB": "B owns the slot after grant throughout this case, which has no release or expiry of B."}}
   ]
 }
